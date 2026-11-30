@@ -169,7 +169,10 @@ def parse_arguments() -> argparse.Namespace:
     )
     parser.add_argument(
         "--model",
-        choices=("stconvs2s-c", "stconvs2s-c-cap", "stconvs2s-c-attn", "stconvs2s-r"),
+        choices=(
+            "stconvs2s-c", "stconvs2s-c-cap", "stconvs2s-c-attn",
+            "stconvs2s-c-local-attn", "stconvs2s-r",
+        ),
         default="stconvs2s-c",
     )
     parser.add_argument("--epochs", type=int, default=80)
@@ -346,6 +349,7 @@ def model_class(core_root: Path, model_name: str):
     from model.stconvs2s import (
         STConvS2S_C,
         STConvS2S_C_CapacityControl,
+        STConvS2S_C_LocalSpatiotemporalAttention,
         STConvS2S_C_TemporalAttention,
         STConvS2S_R,
     )
@@ -353,6 +357,7 @@ def model_class(core_root: Path, model_name: str):
         "stconvs2s-c": STConvS2S_C,
         "stconvs2s-c-cap": STConvS2S_C_CapacityControl,
         "stconvs2s-c-attn": STConvS2S_C_TemporalAttention,
+        "stconvs2s-c-local-attn": STConvS2S_C_LocalSpatiotemporalAttention,
         "stconvs2s-r": STConvS2S_R,
     }[model_name]
 

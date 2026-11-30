@@ -103,6 +103,11 @@ class ModelVariantTests(unittest.TestCase):
         output = model(torch.randn(2, 3, 5, 8, 8))
         self.assertEqual(output.shape, (2, 1, 5, 8, 8))
 
+    def test_local_attention_variant_is_available_and_preserves_shape(self):
+        model = self.build("stconvs2s-c-local-attn")
+        output = model(torch.randn(2, 3, 5, 8, 8))
+        self.assertEqual(output.shape, (2, 1, 5, 8, 8))
+
     def test_attention_variant_matches_capacity_control_budget(self):
         channels = 32
 
@@ -122,11 +127,44 @@ class ModelVariantTests(unittest.TestCase):
         self.assertEqual(attention, 4 * channels ** 2 + 6 * channels + 1 + 5 * channels)
         self.assertLessEqual(abs(attention - capacity) / capacity, 0.05)
 
+    def test_local_attention_variant_has_auditable_parameter_budget(self):
+        channels = 32
+
+        def build(name: str):
+            constructor = model_class(PROJECT_ROOT / "external" / "stconvs2s", name)
+            return constructor(
+                (1, 3, 5, 8, 8), num_layers=1, hidden_dim=channels,
+                kernel_size=3, device=torch.device("cpu"), dropout_rate=0.0,
+                step=5, output_channels=1,
+            )
+
+        baseline = model_parameter_counts(build("stconvs2s-c"))["trainable"]
+        local_attention = (
+            model_parameter_counts(build("stconvs2s-c-local-attn"))["trainable"] - baseline
+        )
+
+        self.assertEqual(local_attention, 4 * channels ** 2 + 11 * channels + 225 + 1)
+
     def test_attention_variant_works_in_residual_persistence_formulation(self):
         sample_x = torch.zeros((5, 5, 8, 8))
         sample_y = torch.zeros((1, 5, 8, 8))
         constructor = model_class(
             PROJECT_ROOT / "external" / "stconvs2s", "stconvs2s-c-attn",
+        )
+        model = build_forecaster(
+            constructor, sample_x, sample_y, num_layers=1, hidden_dim=8,
+            kernel_size=3, device=torch.device("cpu"), step=5,
+            forecast_formulation="residual-persistence", input_stations=True,
+        )
+
+        output = model(torch.zeros((2, 5, 5, 8, 8)))
+        self.assertEqual(output.shape, (2, 1, 5, 8, 8))
+
+    def test_local_attention_variant_works_in_residual_persistence_formulation(self):
+        sample_x = torch.zeros((5, 5, 8, 8))
+        sample_y = torch.zeros((1, 5, 8, 8))
+        constructor = model_class(
+            PROJECT_ROOT / "external" / "stconvs2s", "stconvs2s-c-local-attn",
         )
         model = build_forecaster(
             constructor, sample_x, sample_y, num_layers=1, hidden_dim=8,
