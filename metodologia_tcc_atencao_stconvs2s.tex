@@ -1,0 +1,178 @@
+% Capítulo-base para inserção no documento principal do TCC.
+% Requer, no preâmbulo: amsmath, booktabs, graphicx, hyperref e tikz.
+% Adicione também: \usetikzlibrary{arrows.meta,positioning}
+
+\chapter{Metodologia}
+\label{chap:metodologia}
+
+\section{Formulação do problema}
+\label{sec:formulacao-problema}
+
+Este trabalho aborda o problema de \textit{nowcasting} de precipitação na região de cobertura do radar meteorológico do Sumaré, no município do Rio de Janeiro. O objetivo é estimar, para os próximos instantes de uma janela temporal, a precipitação medida pelas estações pluviométricas do AlertaRio, a partir de uma sequência recente de imagens de radar e de informações das próprias estações disponíveis no instante da previsão.
+
+Seja $\mathbf{X}_{t-L+1:t}$ a sequência de $L$ observações de entrada, amostradas a cada 15 minutos, e seja $\mathbf{Y}_{t+1:t+H}$ a sequência de alvos futuros. Cada observação de radar é representada por uma imagem RGB em uma grade espacial regular; os alvos são observações pontuais das estações, projetadas para as respectivas células dessa grade. O preditor $f_{\theta}$ deve aprender
+
+\begin{equation}
+  \widehat{\mathbf{Y}}_{t+1:t+H} = f_{\theta}(\mathbf{X}_{t-L+1:t}),
+\end{equation}
+
+onde $\theta$ representa os parâmetros treináveis. No protocolo corrente, $L=5$ e $H=5$, o que corresponde a 75 minutos de contexto e a horizontes de 15, 30, 45, 60 e 75 minutos.
+
+Como não há observação válida de todas as estações em todos os instantes, o alvo é esparso. Seja $M_{i,j,h}\in\{0,1\}$ a máscara que indica se existe uma observação válida na célula espacial $(i,j)$ e no horizonte $h$. A otimização é feita somente para os elementos observados, por meio de uma perda Huber mascarada:
+
+\begin{equation}
+  \mathcal{L}_{\mathrm{masked}} =
+  \frac{\sum_{i,j,h}M_{i,j,h}\,\ell_{\delta}
+  (\widehat{Y}_{i,j,h},Y_{i,j,h})}
+  {\sum_{i,j,h}M_{i,j,h}},
+\end{equation}
+
+em que $\ell_{\delta}$ é a perda Huber. Assim, ausências, valores sentinela e observações inválidas não são interpretados como ausência de chuva.
+
+A formulação principal é a de persistência residual. Primeiro, uma previsão de referência é obtida pela persistência da última observação válida; em seguida, a rede estima apenas a sua correção. Portanto,
+
+\begin{equation}
+  \widehat{\mathbf{Y}} = \mathbf{Y}^{\mathrm{pers}} +
+  f_{\theta}(\mathbf{X}),
+\end{equation}
+
+o que concentra a capacidade do modelo nas mudanças que a persistência não explica.
+
+\section{Representação espaço-temporal das observações}
+\label{sec:representacao-espaco-temporal}
+
+Uma fonte de dados espaço-temporal pode ser descrita como uma sequência de
+observações realizadas em intervalos regulares, denotada por
+$\widetilde{\mathbf{X}}=[\mathbf{X}_1,\mathbf{X}_2,\ldots,\mathbf{X}_T]$.
+O intervalo $\Delta t$ entre observações determina sua resolução temporal. Em
+cada instante $t$, uma observação em grade é um tensor
+$\mathbf{X}_t\in\mathbb{R}^{H\times W\times C}$, em que $H$ e $W$ são,
+respectivamente, a altura e a largura da grade, e $C$ é o número de canais.
+Chamamos cada posição da grade de célula. A dimensão de suas células determina
+a resolução espacial do produto analisado.
+
+Neste estudo, cada $\mathbf{X}_t$ é uma imagem histórica do radar do Sumaré.
+Embora radares meteorológicos possam fornecer produtos físicos como
+refletividade, a fonte disponível neste experimento é o produto visual
+histórico em PNG. Por esse motivo, a entrada é tratada como uma representação
+RGB ($C=3$), e não como uma medição calibrada de refletividade em dBZ. Essa
+distinção delimita o que pode ser inferido a partir dos resultados: o modelo
+aprende padrões da representação auditada do radar, sem pretender recuperar
+uma grandeza física a partir das cores.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.68\textwidth]{docs/figures/radar_sumare_20230330T2215_m15_39.80.png}
+  \caption{Exemplo de imagem histórica do radar do Sumaré usada como entrada.
+  A imagem é organizada como uma grade regular de pixels; cada pixel corresponde
+  a uma célula da representação espacial processada pelo modelo.}
+  \label{fig:radar-como-grade}
+\end{figure}
+
+\section{Visão geral do pipeline}
+\label{sec:visao-geral-pipeline}
+
+A Figura~\ref{fig:pipeline-metodologia} deve apresentar o fluxo resumido do estudo. Inicialmente, os arquivos brutos de radar e as séries pluviométricas são auditados separadamente. Em seguida, são alinhados em uma referência temporal e espacial comum e materializados em um conjunto de dados versionado. As janelas válidas alimentam os modelos STConvS2S e suas variantes. A seleção da arquitetura é feita exclusivamente no ano de validação; somente a variante selecionada é avaliada nos anos reservados para teste.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    etapa/.style={
+      draw=blue!60!black, fill=blue!7, rounded corners=3pt,
+      minimum width=0.27\textwidth, minimum height=1.25cm,
+      align=center, font=\small, inner sep=5pt
+    },
+    fluxo/.style={-{Stealth[length=2mm]}, thick, blue!60!black}
+  ]
+    \node[etapa] (fontes) at (0, 0) {\textbf{Fontes de dados}\\
+      PNGs do radar\\Parquets do AlertaRio};
+    \node[etapa] (auditoria) at (5.0, 0) {\textbf{Auditoria e controle}\\
+      qualidade, cobertura e\\continuidade temporal};
+    \node[etapa] (alinhamento) at (10.0, 0) {\textbf{Alinhamento e dataset}\\
+      referência espaço-temporal\\e memmaps anuais};
+
+    \node[etapa] (janelas) at (10.0, -2.65) {\textbf{Amostras de previsão}\\
+      janelas, persistência\\e máscaras de observação};
+    \node[etapa] (treino) at (5.0, -2.65) {\textbf{Treinamento comparativo}\\
+      variantes A0, A0-cap\\e A1-attn};
+    \node[etapa] (avaliacao) at (0, -2.65) {\textbf{Seleção e avaliação}\\
+      seleção em 2022; teste\\final em 2023--2024};
+
+    \draw[fluxo] (fontes) -- (auditoria);
+    \draw[fluxo] (auditoria) -- (alinhamento);
+    \draw[fluxo] (alinhamento) -- (janelas);
+    \draw[fluxo] (janelas) -- (treino);
+    \draw[fluxo] (treino) -- (avaliacao);
+  \end{tikzpicture}
+  \caption{Visão geral do pipeline metodológico. A seleção arquitetural usa
+  exclusivamente a validação de 2022; os anos de 2023--2024 permanecem
+  reservados para a avaliação final.}
+  \label{fig:pipeline-metodologia}
+\end{figure}
+
+As subseções seguintes descrevem cada etapa do pipeline. As configurações, metadados, comandos de execução e resultados intermediários são preservados junto aos experimentos para possibilitar sua reprodução.
+
+\section{Aquisição e auditoria das imagens de radar}
+\label{sec:radar}
+
+As imagens históricas do radar do Sumaré são obtidas em formato PNG. Antes da construção do conjunto de dados, os arquivos são auditados quanto à geometria, integridade, cobertura e continuidade temporal. O processo identifica imagens inválidas e lacunas entre janelas elegíveis, sem alterá-las silenciosamente.
+
+Os nomes dos PNGs são interpretados na zona horária \texttt{America/Sao\_Paulo} e convertidos para UTC, incluindo os períodos históricos de horário de verão. Os frames são agregados em janelas de 15 minutos e convertidos para memmaps anuais. Uma janela somente é usada quando satisfaz o número mínimo de frames esperado. Os metadados de cada ano incluem o contrato de captura, as estatísticas da fonte e um marcador de continuidade temporal. Consequentemente, uma amostra com lacunas entre seus frames de entrada ou previsão é descartada.
+
+Para o experimento de atenção, usa-se a grade de $128\times128$ pixels. O processamento pode ainda recortar uma região com margem fixa ao redor das estações, reduzindo a área sem supervisão direta e o custo computacional.
+
+\section{Construção e controle de qualidade dos alvos pluviométricos}
+\label{sec:alvos-alertario}
+
+Os alvos são derivados dos arquivos originais do AlertaRio. As colunas de identificação da estação, data/hora UTC e precipitação acumulada em 15 minutos constituem a fonte primária. Valores sentinela ($-99{,}99$), valores ausentes, negativos ou fisicamente implausíveis são registrados na auditoria e excluídos da máscara de supervisão.
+
+Registros de maior frequência eventualmente produzem mais de uma leitura no mesmo intervalo de 15 minutos; nesse caso, as leituras são consolidadas por máximo. Cada medida é associada à célula correspondente à posição da estação na grade do radar, preservando também o identificador da estação. Os valores de chuva são transformados por $\log(1+y)$ antes do treinamento, e a máscara binária acompanha cada alvo para restringir a perda e as métricas aos valores observados.
+
+O timestamp \texttt{m15} do AlertaRio representa o fim do intervalo de acumulação. Como a janela do radar é indexada pelo seu instante inicial, a associação utiliza deslocamento de $-15$ minutos. Essa convenção foi definida explicitamente para evitar desalinhamento causal entre a entrada e o alvo.
+
+\section{Organização das amostras e separação temporal}
+\label{sec:amostras-splits}
+
+O conjunto de dados é organizado por ano, com os frames do radar, timestamps, alvos esparsos e metadados de proveniência. A partir dessa estrutura, o carregador monta janelas deslizantes de cinco observações de entrada e cinco instantes futuros. Para cada janela, são incluídos os canais de radar, a representação das estações disponível no instante de referência e, quando aplicável, a previsão de persistência empregada na formulação residual.
+
+A validação é estritamente temporal. Os anos de 2012 a 2021 são usados para otimização dos parâmetros; 2022 é reservado para \textit{early stopping} e seleção de modelos; e 2023--2024 permanecem reservados para a avaliação final. Não há compartilhamento de anos entre as partições. Esta separação reduz o risco de vazamento temporal e impede que as decisões de arquitetura usem o conjunto de teste.
+
+\section{Modelos e hipótese de atenção temporal}
+\label{sec:modelos}
+
+O núcleo preditivo é a STConvS2S-C, uma arquitetura convolucional espaço-temporal. Sua versão causal processa a sequência de entrada por um bloco temporal, seguido de um bloco espacial e, quando necessário, de um gerador temporal para produzir os horizontes de saída. A saída final é uma correção residual para a persistência.
+
+Três variantes são comparadas:
+
+\begin{enumerate}
+  \item \textbf{A0}: STConvS2S-C de referência;
+  \item \textbf{A0-cap}: STConvS2S-C acrescida de um bloco residual $C\rightarrow 2C\rightarrow C$, com normalização por canal, GELU e convoluções $1\times1\times1$, mas sem atenção;
+  \item \textbf{A1-attn}: STConvS2S-C acrescida de atenção temporal residual multi-head, aplicada separadamente em cada célula espacial.
+\end{enumerate}
+
+Em A1-attn, depois do bloco espacial, cada célula contém uma sequência de cinco vetores de $C=32$ canais. Após normalização, a consulta para o horizonte $h$ é formada por uma consulta aprendida $\mathbf{e}_h$ somada ao token normalizado; chaves e valores são os próprios tokens:
+
+\begin{align}
+  \mathbf{q}_h &= \mathrm{LN}(\mathbf{z}_h)+\mathbf{e}_h,\\
+  \mathbf{k}_h &= \mathbf{v}_h=\mathrm{LN}(\mathbf{z}_h),\\
+  \mathbf{z}_{\mathrm{attn}} &= \mathbf{z}+\gamma\,
+  \mathrm{MHA}(\mathbf{q},\mathbf{k},\mathbf{v}).
+\end{align}
+
+São utilizadas quatro cabeças de atenção. Não se aplica atenção entre células distintas, evitando custo quadrático na área espacial. A escala residual $\gamma$ é inicializada em zero; desse modo, A0 e A1-attn produzem a mesma saída antes da primeira atualização quando inicializadas com a mesma seed.
+
+O controle A0-cap é essencial para a interpretação causal do experimento. Com o protocolo atual, A0 possui 425.697 parâmetros, A0-cap possui 429.954 e A1-attn possui 430.146. Logo, A1-attn adiciona 4.449 parâmetros a A0, e sua diferença de orçamento em relação ao controle é de 4,51\% dos parâmetros adicionais. Uma eventual melhora de A1 sobre A0-cap é, portanto, evidência mais específica em favor da agregação temporal adaptativa, e não apenas de maior capacidade.
+
+\section{Treinamento, seleção e avaliação}
+\label{sec:treinamento-avaliacao}
+
+Os modelos são treinados com a mesma função de perda, dados, particionamento e hiperparâmetros operacionais. O protocolo inicial utiliza batch de tamanho 2, até 30 épocas, paciência de 10 épocas, otimizador RMSprop e perda Huber mascarada. As seeds 1000, 1001 e 1002 definem três repetições independentes de cada variante. A inicialização específica do modelo é isolada do gerador de números aleatórios usado pela rotina de treinamento, preservando a ordem dos batches nas comparações pareadas.
+
+Na primeira fase, o teste é explicitamente suprimido. A escolha de A1-attn só avança se ela superar simultaneamente A0 e A0-cap em pelo menos duas das três seeds de validação, além de reduzir tanto a média quanto a mediana da perda de validação. Tempo por época e picos de memória alocada e reservada na GPU também são registrados, pois custo computacional é parte da comparação.
+
+Após congelar a escolha arquitetural, os checkpoints selecionados podem ser avaliados nos anos de 2023--2024. A análise final deve reportar métricas contínuas globais, por horizonte de previsão, por faixa de intensidade e por evento de chuva, sempre calculadas apenas onde a máscara de observação for válida. Cada execução grava sua configuração, contagem de parâmetros, histórico de treinamento, checkpoint e resumo de métricas, permitindo auditar e reproduzir os resultados apresentados.
+
+\section{Situação da investigação}
+\label{sec:situacao-investigacao}
+
+No início deste trabalho, as três variantes já estão implementadas e cobertas por testes de forma, inicialização e orçamento de parâmetros. O controle A0-cap foi executado na seleção de 2022 e não demonstrou ganho robusto sobre A0: venceu em apenas uma das três seeds. Os treinamentos de A1-attn ainda constituem a etapa experimental pendente. Assim, este capítulo descreve um protocolo previamente definido; não antecipa eficácia da atenção temporal antes da análise dos resultados de validação e teste.
