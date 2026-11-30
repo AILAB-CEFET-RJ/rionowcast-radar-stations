@@ -233,8 +233,14 @@ class ModelVariantTests(unittest.TestCase):
             self.assertEqual(configuration["model"], "stconvs2s-c-attn")
             self.assertGreater(configuration["model_parameters"]["trainable"], 0)
             self.assertEqual(summary["model_parameters"], configuration["model_parameters"])
-            self.assertIsNone(summary["results"][0]["peak_cuda_memory_allocated_bytes"])
-            self.assertIsNone(summary["results"][0]["peak_cuda_memory_reserved_bytes"])
+            allocated = summary["results"][0]["peak_cuda_memory_allocated_bytes"]
+            reserved = summary["results"][0]["peak_cuda_memory_reserved_bytes"]
+            if torch.cuda.is_available():
+                self.assertGreater(allocated, 0)
+                self.assertGreaterEqual(reserved, allocated)
+            else:
+                self.assertIsNone(allocated)
+                self.assertIsNone(reserved)
             self.assertTrue((run_dir / "iteration_1_best.pt").is_file())
 
 
