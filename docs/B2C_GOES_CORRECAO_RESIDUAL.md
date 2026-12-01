@@ -1,0 +1,103 @@
+# B2c: correção residual condicional de B2b por GOES-16 C13
+
+## Hipótese
+
+O diagnóstico de 2022 não encontrou associação global útil entre a dinâmica
+local de C13 e o resíduo de B2b. O sinal aparece somente no subconjunto em que
+B2b já prevê chuva acima de 1 mm/15 min, principalmente em T+60 e T+75. B2c
+testa, portanto, uma hipótese restrita: C13 pode calibrar a confiabilidade de
+uma extrapolação intensa e distante; ele não é proposto como fusão geral nem
+como estimador de advecção.
+
+O nome B2c é intencional: `B3` já designa o ensemble B2b+C3R.
+
+## Regra causal
+
+Para cada previsão B2b, o corretor usa apenas cinco cenas C13 encerradas no
+último instante de entrada. Ele só pode alterar a previsão se houver as cinco
+cenas válidas, o horizonte for ao menos quatro (T+60) e B2b prever mais de
+1 mm/15 min. Fora desse gate, a saída é exatamente B2b.
+
+O alvo do corretor é o resíduo em espaço `log1p`:
+
+\[
+r=\log(1+y)-\log(1+\widehat y_{B2b}).
+\]
+
+Uma Ridge por horizonte recebe `log1p` da previsão B2b e as cinco estatísticas
+locais C13 do diagnóstico: média e mínimo da última cena, média histórica,
+diferença última--primeira cena e tendência linear. A escala da correção é
+selecionada entre 0, 0,25, 0,5 e 1. A alternativa zero é obrigatória: se ela
+for escolhida, a evidência não sustenta aplicar o satélite.
+
+## Protocolo sem vazamento
+
+O arquivo de treino de B2c deve conter previsões B2b **fora da amostra**. Não
+se deve ajustar B2c com previsões in-sample de uma Ridge B2b, pois seus
+resíduos seriam otimistas. Gere previsões por origem temporal expansiva, por
+exemplo: 2012--2016 $\to$ validação 2017 $\to$ teste 2018; 2012--2017
+$\to$ validação 2018 $\to$ teste 2019; e assim sucessivamente até 2021.
+Use os hiperparâmetros finais já fixados de B2b (`alpha=10`, peso de fluxo
+`0,6`) nas quatro dobras, para que seus resíduos correspondam à baseline que
+B2c corrigirá. Concatene somente os testes históricos (2018--2021) para
+treinar B2c.
+
+```bash
+dataset=data/datasets/radar_sumare_2012_2024_15min_128_audited_v3
+mapping=configs/mapeamento_pixel_estacao_alertario_historical_v1.csv
+oof=outputs/evaluation_records/B2b-audited-v3-oof
+mkdir -p "$oof"
+
+for spec in '2012-2016 2017 2018' '2012-2017 2018 2019' \
+            '2012-2018 2019 2020' '2012-2019 2020 2021'; do
+  read -r train val test <<< "$spec"
+  CUDA_VISIBLE_DEVICES="" PYTHONPATH=src python -u -m nowcasting.cli.evaluate_optical_flow_blend \
+    --dataset-root "$dataset" --mapping "$mapping" \
+    --mapping-height-orig 654 --mapping-width-orig 656 \
+    --train-years "$train" --val-years "$val" --test-years "$test" \
+    --step 5 --stride 5 --neighborhood-radius 2 \
+    --fixed-ridge-alpha 10 --fixed-blend-weight 0.6 \
+    --forecast-records "$oof/B2b-oof-$test.parquet" \
+    --run-name "B2b-oof-$test-fixed-a10-w06"
+done
+```
+
+Depois, anexe C13 causal aos três grupos de registros com
+`scripts/analysis/analyze_b2b_goes_residuals.py`. Ajuste a Ridge de B2c nos
+registros históricos, escolha `alpha` e escala exclusivamente em 2022 e
+aplique a configuração congelada em 2023--2024. Como esse teste já orientou a
+investigação anterior, o resultado em 2023--2024 é exploratório.
+
+O comando abaixo concatena apenas esses testes históricos já anotados e, por
+padrão, recusa qualquer ano posterior a 2021:
+
+```bash
+PYTHONPATH=src python -m nowcasting.cli.prepare_b2c_oof_records \
+  --inputs outputs/analysis/goes16/b2c/oof_2018.parquet \
+           outputs/analysis/goes16/b2c/oof_2019.parquet \
+           outputs/analysis/goes16/b2c/oof_2020.parquet \
+           outputs/analysis/goes16/b2c/oof_2021.parquet \
+  --output outputs/analysis/goes16/b2c/train_oof_2018_2021.parquet \
+  --summary outputs/analysis/goes16/b2c/train_oof_2018_2021.json
+```
+
+## Execução
+
+```bash
+PYTHONPATH=src python -u -m nowcasting.cli.calibrate_b2c_goes_residual \
+  --train-records outputs/analysis/goes16/b2c/train_oof_2018_2021.parquet \
+  --validation-records outputs/analysis/goes16/b2c/validation_2022.parquet \
+  --test-records outputs/analysis/goes16/b2c/test_2023_2024.parquet \
+  --ridge-alphas 0.1,1,10,100 \
+  --correction-scales 0,0.25,0.5,1 \
+  --minimum-horizon 4 --minimum-prediction 1 \
+  --experiment-id B2c-B2b-GOES-residual \
+  --validation-output outputs/evaluation_records/B2c-goes/validation/B2c.parquet \
+  --test-output outputs/evaluation_records/B2c-goes/test/B2c.parquet \
+  --summary outputs/analysis/evaluation/B2c-goes/summary.json
+```
+
+Compare os Parquets B2c e B2b com o avaliador/bootstrap canônico, reportando
+globalmente e dentro do gate. Um ganho global pequeno é esperado, pois o gate
+é deliberadamente raro; a interpretação exige também verificar se B2c piora
+os eventos fortes e se a escala zero foi rejeitada na validação.

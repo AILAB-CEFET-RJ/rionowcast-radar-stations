@@ -166,7 +166,8 @@ def annotate_records(
         "observed_rows_with_complete_causal_c13_history": int(valid.sum()),
         "history_frames": history_frames,
         "neighborhood_radius": radius,
-        "feature_scale": "stored GOES C13 normalization from metadata; inspect normalization_by_year",
+        "feature_scale": ("raw values stored in the GOES memmap; normalization_by_year describes "
+                          "the transform applied by model dataset loaders, not this diagnostic"),
         "normalization_by_year": {str(year): cache[year].normalization for year in cache},
         "spearman_with_b2b_log_residual": correlations,
         "note": "Positive residual means B2b underpredicted in log1p precipitation space.",

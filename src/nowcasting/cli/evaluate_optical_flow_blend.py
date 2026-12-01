@@ -36,6 +36,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--ridge-alphas", default="0.1,1,10")
     parser.add_argument("--blend-weights", default="0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1",
                         help="Pesos do B2a; 0 equivale a persistência e 1 a fluxo óptico puro.")
+    parser.add_argument("--fixed-ridge-alpha", type=float,
+                        help="Fixa alpha para uma reprodução/avaliação histórica; requer --fixed-blend-weight.")
+    parser.add_argument("--fixed-blend-weight", type=float,
+                        help="Fixa peso do fluxo para uma reprodução/avaliação histórica; requer --fixed-ridge-alpha.")
     parser.add_argument("--max-samples", type=int, default=None, help="Limita amostras por split; somente para smoke tests.")
     parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "outputs" / "experiments")
     parser.add_argument("--run-name", default=None)
@@ -103,6 +107,13 @@ def main() -> None:
     weights = parse_positive_numbers(args.blend_weights, "--blend-weights", allow_zero=True)
     if any(weight > 1 for weight in weights):
         raise ValueError("--blend-weights deve permanecer entre 0 e 1.")
+    fixed = args.fixed_ridge_alpha is not None or args.fixed_blend_weight is not None
+    if fixed:
+        if args.fixed_ridge_alpha is None or args.fixed_blend_weight is None:
+            raise ValueError("--fixed-ridge-alpha e --fixed-blend-weight devem ser informados juntos.")
+        if args.fixed_ridge_alpha <= 0 or not 0 <= args.fixed_blend_weight <= 1:
+            raise ValueError("Os hiperparâmetros fixos são inválidos.")
+        alphas, weights = [args.fixed_ridge_alpha], [args.fixed_blend_weight]
     common = dict(target_source="alertario", t_in=args.step, t_out=args.step, stride=args.stride, input_stations=True)
     datasets = [RadarStationMemmapDataset(args.dataset_root, years, split_name=name, **common)
                 for name, years in (("train", train_years), ("val", val_years), ("test", test_years))]
@@ -148,7 +159,8 @@ def main() -> None:
     if args.forecast_records:
         records = export_flat_station_forecasts(datasets[2], pixels, station_ids, test_prediction,
                                                 args.forecast_records, experiment_id=args.run_name or run_dir.name)
-    summary = {"model": "optical-flow-rgb-persistence-blend", "selected_ridge_alpha": alpha,
+    summary = {"model": "optical-flow-rgb-persistence-blend", "selection_mode": "fixed" if fixed else "validation",
+               "selected_ridge_alpha": alpha,
                "selected_optical_flow_weight": weight, "validation_candidates": [
                    {"alpha": item[0], "optical_flow_weight": item[1], "metrics": item[3]} for item in candidates],
                "validation_metrics": validation, "test_metrics": test_metrics,
