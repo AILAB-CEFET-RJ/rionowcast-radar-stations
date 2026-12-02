@@ -36,7 +36,16 @@ O smoke só é aprovado se `causality_errors` for zero e se a cobertura e a
 reprojeção forem inspecionadas. Como o intervalo faz parte do contrato de uma
 execução retomável, o processamento anual deve ser iniciado como uma execução
 nova, com `--start-date 2025-04-08 --end-date 2025-12-31`; `--resume` só pode
-ser usado para retomar exatamente esse mesmo escopo.
+ser usado para retomar exatamente esse mesmo escopo. Antes de iniciar o anual,
+preserve o artefato publicado pelo smoke sem apagá-lo:
+
+```bash
+mv "$dataset/year=2025/goes19" "$dataset/year=2025/goes19-smoke"
+```
+
+Só então execute o contrato anual para produzir um novo
+`year=2025/goes19/`. O diretório `goes19-smoke/` deve permanecer somente como
+evidência do teste; consumidores de C13 devem usar o diretório final `goes19/`.
 
 ## Condição antes de usar B2c após abril de 2025
 
