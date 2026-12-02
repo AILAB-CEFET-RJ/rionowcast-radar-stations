@@ -1,0 +1,49 @@
+# Transição GOES-16 para GOES-19
+
+O GOES-16 é a fonte histórica do experimento. O GOES-19 passou a atuar como
+GOES-East em abril de 2025. Portanto, os produtos não devem ser mesclados em
+um mesmo diretório nem tratados como equivalentes sem auditoria.
+
+O contrato `configs/goes19_abi_c13_audited_v1.json` usa o bucket público
+`noaa-goes19`, seleciona apenas cenas `G19` e grava os resultados em
+`year=<ano>/goes19/`. A seleção continua estritamente causal: a cena escolhida
+é a mais recente cujo término seja anterior ou igual ao início da janela de
+radar. Metadados e manifesto registram satélite, configuração, grade e tempos
+de origem.
+
+## Procedimento inicial para 2025
+
+Execute primeiro um recorte curto após a transição. Não use `--overwrite` e
+não modifique o contrato durante uma execução retomável.
+
+```bash
+dataset=data/datasets/radar_sumare_2012_2026_15min_128_audited_v4
+PYTHONPATH=src python -u -m nowcasting.cli.stream_goes16_memmaps \
+  --dataset-root "$dataset" \
+  --goes-config configs/goes19_abi_c13_audited_v1.json \
+  --radar-config configs/radar_sumare_historical_audited_v1.json \
+  --year-start 2025 --year-end 2025 \
+  --start-date 2025-04-08 --end-date 2025-04-10 \
+  --download-workers 4 --checkpoint-interval 25
+
+PYTHONPATH=src python -u -m nowcasting.cli.audit_goes16 \
+  --dataset-root "$dataset" --year-start 2025 --year-end 2025 \
+  --goes-subdirectory goes19 \
+  --output-dir outputs/analysis/goes19/c13_2025_smoke
+```
+
+O smoke só é aprovado se `causality_errors` for zero e se a cobertura e a
+reprojeção forem inspecionadas. Como o intervalo faz parte do contrato de uma
+execução retomável, o processamento anual deve ser iniciado como uma execução
+nova, com `--start-date 2025-04-08 --end-date 2025-12-31`; `--resume` só pode
+ser usado para retomar exatamente esse mesmo escopo.
+
+## Condição antes de usar B2c após abril de 2025
+
+Antes de anexar C13 do GOES-19 ao B2c, compare C13 reprojetado dos dois
+satélites num período de sobreposição ou por cenas co-localizadas: distribuição
+global e por estação, mínimos/médias, diferenças espaciais, geometria e a
+normalização fixa por 400. Essa auditoria decide se o modelo treinado em
+GOES-16 pode usar GOES-19 diretamente ou se exige recalibração/ajuste fino.
+Até essa decisão, a confirmação B2c de 2025 permanece restrita aos frames
+GOES-16 causais anteriores à transição.

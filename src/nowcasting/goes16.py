@@ -1,4 +1,8 @@
-"""Shared, causal GOES-16 ABI utilities for the audited nowcasting pipeline."""
+"""Shared, causal GOES ABI utilities for the audited nowcasting pipeline.
+
+The module name is retained for backwards compatibility with the historical
+GOES-16 pipeline. Its parsing and storage helpers also support GOES-19.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -13,8 +17,16 @@ import numpy as np
 
 
 GOES_FILENAME = re.compile(
-    r"-M\d(?P<channel>C\d{2})_G16_s(?P<start>\d{13,14})_e(?P<end>\d{13,14})_c\d+\.nc$"
+    r"-M\d(?P<channel>C\d{2})_G(?P<satellite>\d{2})_s(?P<start>\d{13,14})_e(?P<end>\d{13,14})_c\d+\.nc$"
 )
+
+
+def goes_artifact_subdirectory(config: dict[str, Any]) -> str:
+    """Return the per-year artifact directory declared by a GOES contract."""
+    name = str(config.get("storage", {}).get("artifact_subdirectory", "goes16"))
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+        raise ValueError("storage.artifact_subdirectory deve ser um nome simples de diretório.")
+    return name
 
 
 def load_goes_config(path: Path) -> dict[str, Any]:
@@ -34,6 +46,10 @@ def load_goes_config(path: Path) -> dict[str, Any]:
         raise ValueError(f"{path}: maximum_scene_age_minutes deve ser positivo.")
     if config["storage"].get("missing_value") != "NaN":
         raise ValueError(f"{path}: v1 exige NaN para valores GOES ausentes.")
+    satellite = str(config["source"].get("satellite", ""))
+    if not re.fullmatch(r"GOES-\d{2}", satellite):
+        raise ValueError(f"{path}: source.satellite deve ter formato GOES-16 ou GOES-19.")
+    goes_artifact_subdirectory(config)
     return config
 
 
@@ -45,6 +61,15 @@ def parse_goes_filename(path: str | Path) -> tuple[str, datetime]:
     """Return ABI channel and UTC scene-start time from a NOAA CMIPF filename."""
     channel, start, _ = parse_goes_filename_bounds(path)
     return channel, start
+
+
+def parse_goes_filename_satellite(path: str | Path) -> tuple[str, str, datetime, datetime]:
+    """Return ABI channel, spacecraft name, UTC scene start and end."""
+    match = GOES_FILENAME.search(Path(path).name)
+    if not match:
+        raise ValueError(f"Nome GOES ABI-L2-CMIPF inválido: {Path(path).name}")
+    channel, start, end = parse_goes_filename_bounds(path)
+    return channel, f"GOES-{match.group('satellite')}", start, end
 
 
 def parse_goes_filename_bounds(path: str | Path) -> tuple[str, datetime, datetime]:

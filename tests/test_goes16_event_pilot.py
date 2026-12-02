@@ -46,10 +46,11 @@ class Goes16EventPilotTests(unittest.TestCase):
             self.assertAlmostEqual(candidates[0]["max_m15_future_mm_15min"], 10.0, places=5)
 
     def test_streaming_listing_uses_current_and_previous_hour_only(self):
-        config = {"source": {"bucket": "noaa-goes16", "product": "ABI-L2-CMIPF"}, "channels": ["C13"]}
+        config = {"source": {"satellite": "GOES-16", "bucket": "noaa-goes16", "product": "ABI-L2-CMIPF"}, "channels": ["C13"]}
         previous = "noaa-goes16/ABI-L2-CMIPF/2024/001/00/OR_ABI-L2-CMIPF-M6C13_G16_s20240010050200_e20240010059527_c20240010100004.nc"
         current = "noaa-goes16/ABI-L2-CMIPF/2024/001/01/OR_ABI-L2-CMIPF-M6C13_G16_s20240010100200_e20240010109527_c20240010110004.nc"
-        fs = FakeS3({"noaa-goes16/ABI-L2-CMIPF/2024/001/00": [previous], "noaa-goes16/ABI-L2-CMIPF/2024/001/01": [current]})
+        wrong_satellite = "noaa-goes16/ABI-L2-CMIPF/2024/001/01/OR_ABI-L2-CMIPF-M6C13_G19_s20240010100200_e20240010109527_c20240010110004.nc"
+        fs = FakeS3({"noaa-goes16/ABI-L2-CMIPF/2024/001/00": [previous], "noaa-goes16/ABI-L2-CMIPF/2024/001/01": [current, wrong_satellite]})
         target = datetime(2024, 1, 1, 1, 5, tzinfo=timezone.utc)
         scenes = scenes_near(fs, config, target, {})
         selected = select_causal_scene(scenes, target, 20)
@@ -57,9 +58,10 @@ class Goes16EventPilotTests(unittest.TestCase):
         self.assertEqual(selected[0], datetime(2024, 1, 1, 0, 50, 20, tzinfo=timezone.utc))
         self.assertEqual(selected[1], datetime(2024, 1, 1, 0, 59, 52, tzinfo=timezone.utc))
         self.assertEqual(len(fs.calls), 2)
+        self.assertEqual(len(scenes), 2)
 
     def test_missing_hour_prefix_is_an_empty_candidate_list(self):
-        config = {"source": {"bucket": "noaa-goes16", "product": "ABI-L2-CMIPF"}, "channels": ["C13"]}
+        config = {"source": {"satellite": "GOES-16", "bucket": "noaa-goes16", "product": "ABI-L2-CMIPF"}, "channels": ["C13"]}
         target = datetime(2024, 1, 1, 1, 5, tzinfo=timezone.utc)
         self.assertEqual(scenes_near(FakeS3({}), config, target, {}), [])
 

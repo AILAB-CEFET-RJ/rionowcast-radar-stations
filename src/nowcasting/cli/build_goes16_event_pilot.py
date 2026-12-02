@@ -14,7 +14,7 @@ from nowcasting.goes16 import (
     config_digest,
     ensure_utc,
     load_goes_config,
-    parse_goes_filename_bounds,
+    parse_goes_filename_satellite,
     read_and_reproject_scene,
     select_causal_scene,
     target_grid_latlon,
@@ -54,10 +54,10 @@ def scenes_near(fs, config: dict, timestamp, listing_cache: dict[str, list[tuple
             entries = []
             for remote in objects:
                 try:
-                    channel, scene_start, scene_end = parse_goes_filename_bounds(remote)
+                    channel, satellite, scene_start, scene_end = parse_goes_filename_satellite(remote)
                 except ValueError:
                     continue
-                if channel in config["channels"]:
+                if channel in config["channels"] and satellite == config["source"]["satellite"]:
                     entries.append((scene_start, scene_end, Path(remote)))
             listing_cache[prefix] = entries
         candidates.extend(listing_cache[prefix])

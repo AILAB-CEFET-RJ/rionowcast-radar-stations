@@ -20,6 +20,7 @@ from nowcasting.goes16 import (
     build_abi_sampler,
     config_digest,
     ensure_utc,
+    goes_artifact_subdirectory,
     load_goes_config,
     parse_goes_filename_bounds,
     read_and_reproject_scene_with_sampler,
@@ -212,7 +213,8 @@ def build_year(args: argparse.Namespace, config: dict, radar_config: dict, files
     channels = list(config["channels"])
     if len(radar_shape) != 4 or radar_shape[1:3] != (config["target_grid"]["height"], config["target_grid"]["width"]):
         raise ValueError(f"{year}: grade de radar incompatível com GOES.")
-    final, partial = year_dir / "goes16", year_dir / "goes16.partial"
+    artifact_subdirectory = goes_artifact_subdirectory(config)
+    final, partial = year_dir / artifact_subdirectory, year_dir / f"{artifact_subdirectory}.partial"
     if args.resume and final.is_dir():
         print(f"[{year}] GOES já finalizado; pulando por --resume.", flush=True)
         return
@@ -271,6 +273,7 @@ def build_year(args: argparse.Namespace, config: dict, radar_config: dict, files
                 with (partial / "source_manifest.jsonl").open("a", encoding="utf-8") as manifest:
                     manifest.write(json.dumps({
                         "frame": int(index), "radar_timestamp_utc": radar_time.isoformat(), "channel": channels[channel_index],
+                        "satellite": config["source"]["satellite"],
                         "scene_start_timestamp_utc": scene_start.isoformat(), "scene_end_timestamp_utc": scene_end.isoformat(),
                         "remote": str(remote), "age_minutes": (radar_time - scene_end).total_seconds() / 60.0,
                     }, ensure_ascii=False) + "\n")
@@ -364,7 +367,7 @@ def build_year(args: argparse.Namespace, config: dict, radar_config: dict, files
         raise RuntimeError(f"[{year}] {pending_after} frames pendentes após falhas; execute novamente com --resume.")
     selected_count = int(available.sum())
     output_metadata = {
-        "dataset_contract": "goes16_abi_audited_v2",
+        "dataset_contract": "goes_abi_audited_v3",
         "build_mode": "streaming_s3_resumable",
         "year": year,
         "shape": list(contract["shape"]),
@@ -374,6 +377,8 @@ def build_year(args: argparse.Namespace, config: dict, radar_config: dict, files
         "source_timestamps_file": "goes_source_timestamps.npy",
         "source_timestamp_semantics": "scene end UTC",
         "source_manifest_file": "source_manifest.jsonl",
+        "artifact_subdirectory": artifact_subdirectory,
+        "source_satellite": config["source"]["satellite"],
         "channels": channels,
         "normalization": config["storage"]["normalization"],
         "radar_timestamps_file": "../radar_timestamps.npy",

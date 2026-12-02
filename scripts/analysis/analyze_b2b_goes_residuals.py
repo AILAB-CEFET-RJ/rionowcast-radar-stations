@@ -34,6 +34,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--mapping-width-orig", type=int, default=656)
     parser.add_argument("--history-frames", type=int, default=5)
     parser.add_argument("--neighborhood-radius", type=int, default=2)
+    parser.add_argument("--goes-subdirectory", default="goes16",
+                        help="Subdiretório GOES por ano (por exemplo, goes16 ou goes19).")
     parser.add_argument("--output-dir", type=Path, required=True)
     return parser.parse_args()
 
@@ -47,10 +49,10 @@ class GoesYear:
     normalization: dict
 
 
-def load_goes_year(dataset_root: Path, year: int) -> GoesYear:
+def load_goes_year(dataset_root: Path, year: int, goes_subdirectory: str = "goes16") -> GoesYear:
     year_dir = dataset_root / f"year={year}"
     radar_metadata = json.loads((year_dir / "metadata.json").read_text(encoding="utf-8"))
-    goes_dir = year_dir / "goes16"
+    goes_dir = year_dir / goes_subdirectory
     metadata = json.loads((goes_dir / "metadata.json").read_text(encoding="utf-8"))
     channels = metadata.get("channels")
     if channels != ["C13"]:
@@ -107,7 +109,7 @@ def local_c13_features(history: np.ndarray, pixels: np.ndarray, radius: int) -> 
 
 def annotate_records(
     records: pd.DataFrame, dataset_root: Path, pixels: np.ndarray, station_ids: list[int],
-    history_frames: int, radius: int,
+    history_frames: int, radius: int, goes_subdirectory: str = "goes16",
 ) -> tuple[pd.DataFrame, dict]:
     required = {"year", "target_timestamp", "horizon", "station_id", "predicted_mm_15min", "observed_mm_15min", "is_observed"}
     missing = required - set(records.columns)
@@ -132,7 +134,7 @@ def annotate_records(
     cache: dict[int, GoesYear] = {}
     feature_rows = 0
     for year, indexes in result.groupby("year").groups.items():
-        current = cache.setdefault(year, load_goes_year(dataset_root, year))
+        current = cache.setdefault(year, load_goes_year(dataset_root, year, goes_subdirectory))
         for input_time, rows in result.loc[indexes].groupby("input_timestamp").groups.items():
             frame = current.timestamp_index.get(input_time)
             if frame is None or frame < history_frames - 1:
@@ -165,6 +167,7 @@ def annotate_records(
         "rows_with_complete_causal_c13_history": int(result["goes_history_available"].sum()),
         "observed_rows_with_complete_causal_c13_history": int(valid.sum()),
         "history_frames": history_frames,
+        "goes_subdirectory": goes_subdirectory,
         "neighborhood_radius": radius,
         "feature_scale": ("raw values stored in the GOES memmap; normalization_by_year describes "
                           "the transform applied by model dataset loaders, not this diagnostic"),
@@ -180,13 +183,14 @@ def main() -> None:
     args = parse_args()
     records = pd.read_parquet(args.forecast)
     first_year = int(records["year"].min())
-    first = load_goes_year(args.dataset_root, first_year)
+    first = load_goes_year(args.dataset_root, first_year, args.goes_subdirectory)
     pixels, station_ids = load_station_pixels(
         args.mapping, first.frames.shape[1], first.frames.shape[2],
         height_orig=args.mapping_height_orig, width_orig=args.mapping_width_orig,
     )
     annotated, summary = annotate_records(
         records, args.dataset_root, pixels, station_ids, args.history_frames, args.neighborhood_radius,
+        args.goes_subdirectory,
     )
     args.output_dir.mkdir(parents=True, exist_ok=True)
     annotated.to_parquet(args.output_dir / "b2b_goes_residual_records.parquet", index=False)
