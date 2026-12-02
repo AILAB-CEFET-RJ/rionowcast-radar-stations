@@ -101,3 +101,13 @@ Compare os Parquets B2c e B2b com o avaliador/bootstrap canônico, reportando
 globalmente e dentro do gate. Um ganho global pequeno é esperado, pois o gate
 é deliberadamente raro; a interpretação exige também verificar se B2c piora
 os eventos fortes e se a escala zero foi rejeitada na validação.
+
+## Confirmação em um ano posterior
+
+Quando o ano confirmatório for publicado em uma nova raiz de dataset (por
+exemplo, a V4 de 2025), não copie todos os anos históricos para o host de
+avaliação. `nowcasting.cli.evaluate_optical_flow_blend` aceita
+`--test-dataset-root`: treino e validação permanecem na raiz V3 congelada,
+enquanto apenas o ano novo é lido da nova raiz. A geometria, o mapeamento de
+estações e os contratos temporais das duas raízes devem ser auditados antes da
+execução.

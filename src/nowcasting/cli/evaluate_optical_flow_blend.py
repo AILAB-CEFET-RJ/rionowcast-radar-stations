@@ -24,6 +24,11 @@ from nowcasting.station_dataset import load_station_pixels
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Baseline causal B2b: fluxo óptico RGB + persistência das estações.")
     parser.add_argument("--dataset-root", type=Path, required=True)
+    parser.add_argument(
+        "--test-dataset-root", type=Path,
+        help=("Raiz opcional exclusiva do teste. Permite confirmar em uma versão anual posterior "
+              "sem replicar os anos históricos usados para ajustar B2b."),
+    )
     parser.add_argument("--mapping", type=Path, default=PROJECT_ROOT / "configs" / "mapeamento_pixel_estacao_alertario_historical_v1.csv")
     parser.add_argument("--mapping-height-orig", type=int, default=654)
     parser.add_argument("--mapping-width-orig", type=int, default=656)
@@ -115,8 +120,12 @@ def main() -> None:
             raise ValueError("Os hiperparâmetros fixos são inválidos.")
         alphas, weights = [args.fixed_ridge_alpha], [args.fixed_blend_weight]
     common = dict(target_source="alertario", t_in=args.step, t_out=args.step, stride=args.stride, input_stations=True)
-    datasets = [RadarStationMemmapDataset(args.dataset_root, years, split_name=name, **common)
-                for name, years in (("train", train_years), ("val", val_years), ("test", test_years))]
+    test_root = args.test_dataset_root or args.dataset_root
+    datasets = [
+        RadarStationMemmapDataset(args.dataset_root, train_years, split_name="train", **common),
+        RadarStationMemmapDataset(args.dataset_root, val_years, split_name="val", **common),
+        RadarStationMemmapDataset(test_root, test_years, split_name="test", **common),
+    ]
     first = datasets[0].year_data[train_years[0]]["frames"]
     pixels, station_ids = load_station_pixels(args.mapping, first.shape[1], first.shape[2],
                                               height_orig=args.mapping_height_orig, width_orig=args.mapping_width_orig)
@@ -142,6 +151,7 @@ def main() -> None:
     run_dir.mkdir(parents=True, exist_ok=False)
     configuration = {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}
     configuration.update({"train_years": train_years, "val_years": val_years, "test_years": test_years,
+                          "test_dataset_root": str(test_root),
                           "station_ids": station_ids, "pysteps_version": version("pysteps"),
                           "opencv_python_headless_version": version("opencv-python-headless"),
                           "motion": "pysteps Lucas-Kanade",
