@@ -1,0 +1,32 @@
+{
+  "name": "goes19_abi_c13_overlap_audit",
+  "version": 1,
+  "source": {
+    "satellite": "GOES-19",
+    "product": "ABI-L2-CMIPF",
+    "bucket": "noaa-goes19",
+    "variable": "CMI",
+    "timestamp_convention": "scene start and end UTC parsed from the NOAA filename"
+  },
+  "channels": ["C13"],
+  "temporal_alignment": {
+    "output_minutes": 15,
+    "selection": "latest scene whose end timestamp is at or before the radar window start",
+    "maximum_scene_age_minutes": 20,
+    "causality": "Each ABI scene must end at or before its radar window start."
+  },
+  "target_grid": {
+    "reference": "configs/radar_sumare_historical_audited_v1.json",
+    "height": 128,
+    "width": 128,
+    "projection": "AEQD spherical centred at the Sumaré radar",
+    "resampling": "nearest"
+  },
+  "storage": {
+    "artifact_subdirectory": "goes19_overlap",
+    "dtype": "float32",
+    "normalization": {"kind": "divide", "divisor": 400.0},
+    "missing_value": "NaN"
+  },
+  "status": "co-temporal-audit-only; do-not-use-as-the-production-goes19-artifact"
+}

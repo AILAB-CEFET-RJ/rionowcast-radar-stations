@@ -49,10 +49,19 @@ evidência do teste; consumidores de C13 devem usar o diretório final `goes19/`
 
 ## Condição antes de usar B2c após abril de 2025
 
-Antes de anexar C13 do GOES-19 ao B2c, compare C13 reprojetado dos dois
-satélites num período de sobreposição ou por cenas co-localizadas: distribuição
-global e por estação, mínimos/médias, diferenças espaciais, geometria e a
-normalização fixa por 400. Essa auditoria decide se o modelo treinado em
-GOES-16 pode usar GOES-19 diretamente ou se exige recalibração/ajuste fino.
-Até essa decisão, a confirmação B2c de 2025 permanece restrita aos frames
-GOES-16 causais anteriores à transição.
+Antes de anexar C13 do GOES-19 ao B2c, gere o GOES-19 num intervalo anterior
+à transição em um diretório exclusivo, para obter cenas co-temporais com
+GOES-16. Compare então os campos reprojetados:
+
+```bash
+PYTHONPATH=src python -u scripts/analysis/compare_goes_c13_sources.py \
+  --dataset-root "$dataset" --year 2025 \
+  --left-subdirectory goes16 --right-subdirectory goes19_overlap \
+  --output-dir outputs/analysis/goes19/goes16_goes19_overlap_2025
+```
+
+A auditoria reporta distribuição global, diferenças pixel a pixel, correlação,
+grade e normalização. Ela decide se o modelo treinado em GOES-16 pode usar
+GOES-19 diretamente ou se exige recalibração/ajuste fino. Até essa decisão, a
+confirmação B2c de 2025 permanece restrita aos frames GOES-16 causais
+anteriores à transição.
