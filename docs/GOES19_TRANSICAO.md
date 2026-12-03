@@ -65,3 +65,23 @@ grade e normalização. Ela decide se o modelo treinado em GOES-16 pode usar
 GOES-19 diretamente ou se exige recalibração/ajuste fino. Até essa decisão, a
 confirmação B2c de 2025 permanece restrita aos frames GOES-16 causais
 anteriores à transição.
+
+Com a compatibilidade aprovada, o diagnóstico B2c pode trocar de fonte no
+instante de entrada da previsão, sem usar uma janela de histórico que atravesse
+a transição. Por exemplo, para o teste de 2025:
+
+```bash
+PYTHONPATH=src python -u scripts/analysis/analyze_b2b_goes_residuals.py \
+  --forecast outputs/evaluation_records/B2-audited-v4-confirmation/test/B2b-2025.parquet \
+  --dataset-root "$dataset" \
+  --mapping configs/mapeamento_pixel_estacao_alertario_historical_v1.csv \
+  --mapping-height-orig 654 --mapping-width-orig 656 \
+  --history-frames 5 --neighborhood-radius 2 \
+  --goes-subdirectory goes16 \
+  --goes-subdirectory-after goes19 \
+  --goes-transition-utc 2025-04-08T00:00:00Z \
+  --output-dir outputs/analysis/goes19/b2c_confirmation_2025_mixed_source
+```
+
+O resultado deve registrar `goes_subdirectory_used` por previsão, para que a
+avaliação posterior possa estratificar o desempenho de B2c por fonte.

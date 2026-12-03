@@ -36,6 +36,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--neighborhood-radius", type=int, default=2)
     parser.add_argument("--goes-subdirectory", default="goes16",
                         help="Subdiretório GOES por ano (por exemplo, goes16 ou goes19).")
+    parser.add_argument("--goes-subdirectory-after",
+                        help="Fonte GOES usada a partir de --goes-transition-utc, inclusive.")
+    parser.add_argument("--goes-transition-utc",
+                        help="Timestamp UTC de transição de fonte; requer --goes-subdirectory-after.")
     parser.add_argument("--output-dir", type=Path, required=True)
     return parser.parse_args()
 
@@ -110,6 +114,7 @@ def local_c13_features(history: np.ndarray, pixels: np.ndarray, radius: int) -> 
 def annotate_records(
     records: pd.DataFrame, dataset_root: Path, pixels: np.ndarray, station_ids: list[int],
     history_frames: int, radius: int, goes_subdirectory: str = "goes16",
+    goes_subdirectory_after: str | None = None, goes_transition_utc: pd.Timestamp | None = None,
 ) -> tuple[pd.DataFrame, dict]:
     required = {"year", "target_timestamp", "horizon", "station_id", "predicted_mm_15min", "observed_mm_15min", "is_observed"}
     missing = required - set(records.columns)
@@ -117,6 +122,8 @@ def annotate_records(
         raise ValueError(f"forecast: colunas ausentes: {sorted(missing)}")
     if history_frames <= 1:
         raise ValueError("--history-frames deve ser ao menos 2.")
+    if (goes_subdirectory_after is None) != (goes_transition_utc is None):
+        raise ValueError("--goes-subdirectory-after e --goes-transition-utc devem ser informados juntos.")
     result = records.copy()
     result["target_timestamp"] = pd.to_datetime(result["target_timestamp"], utc=True, errors="raise")
     result["year"] = result["year"].astype(int)
@@ -124,6 +131,9 @@ def annotate_records(
     if (result["horizon"] <= 0).any():
         raise ValueError("horizon deve ser positivo.")
     result["input_timestamp"] = result["target_timestamp"] - pd.to_timedelta(15 * result["horizon"], unit="min")
+    result["goes_subdirectory_used"] = goes_subdirectory
+    if goes_subdirectory_after is not None:
+        result.loc[result["input_timestamp"] >= goes_transition_utc, "goes_subdirectory_used"] = goes_subdirectory_after
     result["goes_history_available"] = False
     for name in FEATURE_COLUMNS:
         result[name] = np.nan
@@ -131,11 +141,16 @@ def annotate_records(
     station_index = {station_id: index for index, station_id in enumerate(station_ids)}
     if set(result["station_id"].unique()) - set(station_index):
         raise ValueError("forecast contém estação ausente do mapeamento informado.")
-    cache: dict[int, GoesYear] = {}
+    cache: dict[tuple[int, str], GoesYear] = {}
     feature_rows = 0
     for year, indexes in result.groupby("year").groups.items():
-        current = cache.setdefault(year, load_goes_year(dataset_root, year, goes_subdirectory))
-        for input_time, rows in result.loc[indexes].groupby("input_timestamp").groups.items():
+        for (source_subdirectory, input_time), rows in result.loc[indexes].groupby(
+            ["goes_subdirectory_used", "input_timestamp"], sort=False,
+        ).groups.items():
+            cache_key = (year, source_subdirectory)
+            if cache_key not in cache:
+                cache[cache_key] = load_goes_year(dataset_root, year, source_subdirectory)
+            current = cache[cache_key]
             frame = current.timestamp_index.get(input_time)
             if frame is None or frame < history_frames - 1:
                 continue
@@ -168,10 +183,18 @@ def annotate_records(
         "observed_rows_with_complete_causal_c13_history": int(valid.sum()),
         "history_frames": history_frames,
         "goes_subdirectory": goes_subdirectory,
+        "goes_subdirectory_after": goes_subdirectory_after,
+        "goes_transition_utc": goes_transition_utc.isoformat() if goes_transition_utc is not None else None,
         "neighborhood_radius": radius,
         "feature_scale": ("raw values stored in the GOES memmap; normalization_by_year describes "
                           "the transform applied by model dataset loaders, not this diagnostic"),
-        "normalization_by_year": {str(year): cache[year].normalization for year in cache},
+        "normalization_by_year_and_source": {
+            f"{year}/{source}": current.normalization for (year, source), current in cache.items()
+        },
+        "rows_by_source": {str(name): int(count) for name, count in result["goes_subdirectory_used"].value_counts().items()},
+        "available_rows_by_source": {
+            str(name): int(count) for name, count in result.loc[result["goes_history_available"], "goes_subdirectory_used"].value_counts().items()
+        },
         "spearman_with_b2b_log_residual": correlations,
         "note": "Positive residual means B2b underpredicted in log1p precipitation space.",
         "feature_rows_written": feature_rows,
@@ -181,6 +204,9 @@ def annotate_records(
 
 def main() -> None:
     args = parse_args()
+    if bool(args.goes_subdirectory_after) != bool(args.goes_transition_utc):
+        raise ValueError("--goes-subdirectory-after e --goes-transition-utc devem ser informados juntos.")
+    transition = pd.to_datetime(args.goes_transition_utc, utc=True, errors="raise") if args.goes_transition_utc else None
     records = pd.read_parquet(args.forecast)
     first_year = int(records["year"].min())
     first = load_goes_year(args.dataset_root, first_year, args.goes_subdirectory)
@@ -190,7 +216,7 @@ def main() -> None:
     )
     annotated, summary = annotate_records(
         records, args.dataset_root, pixels, station_ids, args.history_frames, args.neighborhood_radius,
-        args.goes_subdirectory,
+        args.goes_subdirectory, args.goes_subdirectory_after, transition,
     )
     args.output_dir.mkdir(parents=True, exist_ok=True)
     annotated.to_parquet(args.output_dir / "b2b_goes_residual_records.parquet", index=False)
