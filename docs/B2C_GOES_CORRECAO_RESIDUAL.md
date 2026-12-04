@@ -102,6 +102,36 @@ globalmente e dentro do gate. Um ganho global pequeno é esperado, pois o gate
 é deliberadamente raro; a interpretação exige também verificar se B2c piora
 os eventos fortes e se a escala zero foi rejeitada na validação.
 
+## Congelamento de B2c-v1
+
+Depois de confirmar a hipótese em uma janela temporal posterior, não se deve
+reexecutar a busca de `alpha`, escala, gate ou limiares de alerta usando esses
+novos dados. O comando abaixo reaplica a decisão tomada em 2022
+(`alpha=0,1`, escala `1`, horizonte mínimo `4` e previsão mínima `1`), ajusta
+os coeficientes somente no OOF de 2018--2021 e grava o artefato auditável
+`B2c-v1.json`. Ele inclui os coeficientes e as estatísticas de normalização por
+horizonte, hashes SHA-256 das entradas e as métricas de 2022.
+
+```bash
+PYTHONPATH=src python -u -m nowcasting.cli.calibrate_b2c_goes_residual \
+  --train-records outputs/analysis/goes16/b2c/train_oof_2018_2021.parquet \
+  --validation-records outputs/analysis/goes16/b2c/validation_2022.parquet \
+  --test-records outputs/analysis/goes16/b2c/validation_2022.parquet \
+  --fixed-ridge-alpha 0.1 --fixed-correction-scale 1 \
+  --minimum-horizon 4 --minimum-prediction 1 \
+  --experiment-id B2c-v1-frozen \
+  --validation-output outputs/evaluation_records/B2c-v1/validation/B2c.parquet \
+  --test-output outputs/evaluation_records/B2c-v1/replay_2022/B2c.parquet \
+  --summary outputs/analysis/evaluation/B2c-v1/freeze_summary.json \
+  --frozen-model-output outputs/models/B2c-v1.json
+```
+
+O uso de 2022 também em `--test-records` nesse comando é apenas uma
+reprodução de controle: a saída não é uma nova avaliação. Resultados de 2023
+em diante devem ser produzidos aplicando esse artefato, sem alterar seu
+conteúdo. A leitura e aplicação direta do artefato será a próxima extensão do
+pipeline operacional.
+
 ## Confirmação em um ano posterior
 
 Quando o ano confirmatório for publicado em uma nova raiz de dataset (por

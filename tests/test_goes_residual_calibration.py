@@ -1,11 +1,23 @@
 from __future__ import annotations
 
+import json
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 
-from nowcasting.goes_residual_calibration import apply_correction, eligible, fit_by_horizon
+from nowcasting.goes_residual_calibration import (
+    apply_correction,
+    eligible,
+    fit_by_horizon,
+    freeze_models,
+    thaw_models,
+)
+from nowcasting.cli.calibrate_b2c_goes_residual import main as calibrate_main
 
 
 def records() -> pd.DataFrame:
@@ -39,6 +51,39 @@ class GoesResidualCalibrationTests(unittest.TestCase):
         low = frame["horizon"] == 3
         np.testing.assert_allclose(corrected.loc[low, "predicted_mm_15min"], frame.loc[low, "predicted_mm_15min"])
         self.assertTrue((corrected.loc[~low, "predicted_mm_15min"] != frame.loc[~low, "predicted_mm_15min"]).any())
+
+    def test_frozen_models_round_trip_without_changing_predictions(self):
+        frame = records()
+        original = fit_by_horizon(frame, alpha=0.1, minimum_horizon=4, minimum_prediction=1.0)
+        reconstructed = thaw_models(freeze_models(original))
+        expected = apply_correction(frame, original, scale=1.0, minimum_horizon=4,
+                                    minimum_prediction=1.0, experiment_id="B2c")
+        actual = apply_correction(frame, reconstructed, scale=1.0, minimum_horizon=4,
+                                  minimum_prediction=1.0, experiment_id="B2c")
+        np.testing.assert_allclose(actual["predicted_mm_15min"], expected["predicted_mm_15min"])
+
+    def test_fixed_cli_writes_inspectable_frozen_artifact(self):
+        frame = records()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            train, validation, test = (root / f"{name}.parquet" for name in ("train", "validation", "test"))
+            for path in (train, validation, test):
+                frame.to_parquet(path, index=False)
+            artifact = root / "B2c-v1.json"
+            arguments = ["calibrate_b2c_goes_residual", "--train-records", str(train),
+                         "--validation-records", str(validation), "--test-records", str(test),
+                         "--fixed-ridge-alpha", "0.1", "--fixed-correction-scale", "1",
+                         "--validation-output", str(root / "validation.parquet"),
+                         "--test-output", str(root / "test.parquet"), "--summary", str(root / "summary.json"),
+                         "--frozen-model-output", str(artifact)]
+            with patch.object(sys, "argv", arguments):
+                calibrate_main()
+            saved = json.loads(artifact.read_text(encoding="utf-8"))
+            self.assertEqual(saved["schema_version"], 1)
+            self.assertEqual(saved["selection"], "preselected")
+            self.assertEqual(saved["ridge_alpha"], 0.1)
+            self.assertEqual(set(saved["models_by_horizon"]), {"4", "5"})
+            self.assertEqual(len(saved["fitted_only_on"]["sha256"]), 64)
 
 
 if __name__ == "__main__":

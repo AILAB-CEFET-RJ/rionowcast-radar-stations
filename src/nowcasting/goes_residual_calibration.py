@@ -10,6 +10,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 
 FEATURE_COLUMNS = ("predicted_log1p", "c13_last_mean", "c13_last_min", "c13_history_mean", "c13_delta", "c13_trend")
+FROZEN_MODEL_SCHEMA_VERSION = 1
 
 
 def eligible(records: pd.DataFrame, *, minimum_horizon: int, minimum_prediction: float) -> np.ndarray:
@@ -81,3 +82,73 @@ def apply_correction(records: pd.DataFrame, models: dict[int, Pipeline], *, scal
     result = result.drop(columns="experiment_id", errors="ignore")
     result.insert(0, "experiment_id", experiment_id)
     return result
+
+
+def freeze_models(models: dict[int, Pipeline]) -> dict[str, object]:
+    """Return a JSON-serializable, explicit representation of fitted pipelines.
+
+    The artifact stores model coefficients and scaling statistics, rather than a
+    Python pickle. It can therefore be inspected, versioned and reconstructed
+    without executing serialized code.
+    """
+    frozen: dict[str, object] = {}
+    for horizon, model in sorted(models.items()):
+        if list(model.named_steps) != ["scale", "ridge"]:
+            raise ValueError("Modelo B2c incompatível: esperada pipeline scale+ridge.")
+        scaler = model.named_steps["scale"]
+        ridge = model.named_steps["ridge"]
+        if not hasattr(scaler, "mean_") or not hasattr(ridge, "coef_"):
+            raise ValueError("Modelo B2c não foi ajustado.")
+        frozen[str(horizon)] = {
+            "standard_scaler": {
+                "mean": np.asarray(scaler.mean_, dtype=float).tolist(),
+                "scale": np.asarray(scaler.scale_, dtype=float).tolist(),
+                "var": np.asarray(scaler.var_, dtype=float).tolist(),
+                "n_samples_seen": int(scaler.n_samples_seen_),
+            },
+            "ridge": {
+                "alpha": float(ridge.alpha),
+                "coef": np.asarray(ridge.coef_, dtype=float).tolist(),
+                "intercept": float(ridge.intercept_),
+            },
+        }
+    if not frozen:
+        raise ValueError("Não há modelos B2c para congelar.")
+    return frozen
+
+
+def thaw_models(frozen: dict[str, object]) -> dict[int, Pipeline]:
+    """Reconstruct fitted B2c pipelines from :func:`freeze_models` output."""
+    models: dict[int, Pipeline] = {}
+    expected_features = len(FEATURE_COLUMNS)
+    for raw_horizon, raw_model in frozen.items():
+        horizon = int(raw_horizon)
+        if not isinstance(raw_model, dict):
+            raise ValueError(f"Modelo congelado inválido no horizonte {horizon}.")
+        scaler_data = raw_model.get("standard_scaler")
+        ridge_data = raw_model.get("ridge")
+        if not isinstance(scaler_data, dict) or not isinstance(ridge_data, dict):
+            raise ValueError(f"Modelo congelado incompleto no horizonte {horizon}.")
+        mean = np.asarray(scaler_data.get("mean"), dtype=float)
+        scale = np.asarray(scaler_data.get("scale"), dtype=float)
+        var = np.asarray(scaler_data.get("var"), dtype=float)
+        coef = np.asarray(ridge_data.get("coef"), dtype=float)
+        if any(values.shape != (expected_features,) or not np.isfinite(values).all()
+               for values in (mean, scale, var, coef)) or np.any(scale <= 0):
+            raise ValueError(f"Dimensões ou valores inválidos no horizonte {horizon}.")
+        model = residual_model(float(ridge_data["alpha"]))
+        scaler = model.named_steps["scale"]
+        ridge = model.named_steps["ridge"]
+        scaler.mean_ = mean
+        scaler.scale_ = scale
+        scaler.var_ = var
+        scaler.n_features_in_ = expected_features
+        scaler.feature_names_in_ = np.asarray(FEATURE_COLUMNS, dtype=object)
+        scaler.n_samples_seen_ = int(scaler_data["n_samples_seen"])
+        ridge.coef_ = coef
+        ridge.intercept_ = float(ridge_data["intercept"])
+        ridge.n_features_in_ = expected_features
+        models[horizon] = model
+    if not models:
+        raise ValueError("Artefato B2c sem modelos por horizonte.")
+    return models
