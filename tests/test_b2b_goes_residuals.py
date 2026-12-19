@@ -18,6 +18,8 @@ sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
 local_c13_features = MODULE.local_c13_features
 
+from nowcasting.goes_c13_features import local_c13_features as operational_local_c13_features
+
 
 class B2bGoesResidualTests(unittest.TestCase):
     def test_local_features_use_only_the_given_causal_history(self):
@@ -40,6 +42,12 @@ class B2bGoesResidualTests(unittest.TestCase):
         self.assertEqual(features.shape, (1, 5))
         self.assertAlmostEqual(features[0, 0], 2.0)
         self.assertAlmostEqual(features[0, 1], 1.0)
+
+    def test_operational_features_match_diagnostic_implementation(self):
+        history = np.arange(3 * 4 * 4, dtype=np.float32).reshape(3, 4, 4, 1)
+        pixels = np.array([[0, 0], [2, 3]])
+        np.testing.assert_allclose(operational_local_c13_features(history, pixels, radius=1),
+                                   local_c13_features(history, pixels, radius=1))
 
 
 if __name__ == "__main__":

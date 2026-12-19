@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from nowcasting.station_dataset import load_station_pixels
+from nowcasting.goes_c13_features import load_station_pixels
 
 
 FEATURE_COLUMNS = (

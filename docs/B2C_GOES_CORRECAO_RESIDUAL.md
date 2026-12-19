@@ -154,6 +154,29 @@ Esse replay é uma verificação de implantação, não uma nova seleção nem u
 nova avaliação científica. Para uso contínuo, a etapa anterior deve produzir
 o mesmo contrato de Parquet causal: previsões B2b e as cinco variáveis C13.
 
+### Pipeline de sombra B2b--B2c
+
+Quando o produtor operacional disponibilizar um Parquet de previsões B2b, use
+um único comando para extrair C13 de forma causal e aplicar B2c-v1. O comando
+aceita registros sem `observed_mm_15min` e `is_observed`; portanto, não depende
+de chuva futura. Ele grava o B2b enriquecido, B2c e um resumo com hashes.
+
+```bash
+PYTHONPATH=src python -u -m nowcasting.cli.run_b2c_shadow \
+  --b2b-records <previsoes-b2b.parquet> \
+  --model outputs/models/B2c-v1.json \
+  --dataset-root <raiz-do-dataset-operacional> \
+  --mapping configs/mapeamento_pixel_estacao_alertario_historical_v1.csv \
+  --mapping-height-orig 654 --mapping-width-orig 656 \
+  --goes-subdirectory goes19 \
+  --history-frames 5 --neighborhood-radius 2 \
+  --output-dir outputs/shadow/<timestamp-utc>
+```
+
+O produtor B2b e a materialização operacional de radar/GOES ainda são
+responsabilidades anteriores a esse comando. Enquanto não houver um fluxo
+contínuo auditado desses insumos, esta etapa deve permanecer em *shadow mode*.
+
 ## Confirmação em um ano posterior
 
 Quando o ano confirmatório for publicado em uma nova raiz de dataset (por
