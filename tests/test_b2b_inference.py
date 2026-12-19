@@ -38,7 +38,7 @@ class B2bInferenceTests(unittest.TestCase):
                               pd.Timestamp("2026-01-01T00:00:00Z"), experiment_id="B2b")
         self.assertEqual(len(records), 4)
         self.assertNotIn("observed_mm_15min", records.columns)
-        self.assertEqual(records.loc[0, "target_timestamp"], "2026-01-01T00:15:00+00:00")
+        self.assertEqual(records.loc[0, "target_timestamp"], "2026-01-01T00:15:00")
         self.assertEqual(records.loc[3, "horizon"], 2)
 
 

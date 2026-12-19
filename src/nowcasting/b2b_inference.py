@@ -65,7 +65,9 @@ def b2b_records(prediction_mm: np.ndarray, station_ids: list[int], input_timesta
         target = timestamp + pd.Timedelta(minutes=15 * (horizon + 1))
         for station_index, station_id in enumerate(station_ids):
             rows.append({"experiment_id": experiment_id, "year": int(target.year),
-                         "target_timestamp": target.isoformat(), "horizon": horizon + 1,
+                         # Canonical forecast records use an offset-free ISO string;
+                         # UTC is established by the operational input contract.
+                         "target_timestamp": target.strftime("%Y-%m-%dT%H:%M:%S"), "horizon": horizon + 1,
                          "station_id": int(station_id),
                          "predicted_mm_15min": float(max(prediction[horizon, station_index], 0.0))})
     return pd.DataFrame(rows)
