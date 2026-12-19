@@ -129,8 +129,30 @@ PYTHONPATH=src python -u -m nowcasting.cli.calibrate_b2c_goes_residual \
 O uso de 2022 também em `--test-records` nesse comando é apenas uma
 reprodução de controle: a saída não é uma nova avaliação. Resultados de 2023
 em diante devem ser produzidos aplicando esse artefato, sem alterar seu
-conteúdo. A leitura e aplicação direta do artefato será a próxima extensão do
+conteúdo. A rotina de aplicação direta abaixo é o ponto de partida para o
 pipeline operacional.
+
+## Aplicação sem recalibração
+
+`nowcasting.cli.apply_b2c_frozen_model` aplica o artefato a um Parquet B2b já
+enriquecido com C13 causal. Ele não lê colunas de observação, não calcula
+métricas e não ajusta coeficientes. O resumo registra hashes do modelo e da
+entrada, quantidade de linhas que passaram no gate e quantidade efetivamente
+corrigida. Assim, o mesmo comando pode ser usado em *shadow mode* quando os
+alvos ainda não estiverem disponíveis.
+
+```bash
+PYTHONPATH=src python -u -m nowcasting.cli.apply_b2c_frozen_model \
+  --model outputs/models/B2c-v1.json \
+  --input-records outputs/analysis/goes19/b2c_confirmation_2026/b2b_goes_residual_records.parquet \
+  --output outputs/evaluation_records/B2c-v1/replay_2026/B2c.parquet \
+  --summary outputs/analysis/evaluation/B2c-v1/replay_2026.json \
+  --experiment-id B2c-v1-frozen
+```
+
+Esse replay é uma verificação de implantação, não uma nova seleção nem uma
+nova avaliação científica. Para uso contínuo, a etapa anterior deve produzir
+o mesmo contrato de Parquet causal: previsões B2b e as cinco variáveis C13.
 
 ## Confirmação em um ano posterior
 

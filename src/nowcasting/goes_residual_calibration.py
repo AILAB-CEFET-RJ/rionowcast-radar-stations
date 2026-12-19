@@ -1,6 +1,9 @@
 """Causal, gated residual correction of B2b forecasts using GOES C13."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
@@ -152,3 +155,32 @@ def thaw_models(frozen: dict[str, object]) -> dict[int, Pipeline]:
     if not models:
         raise ValueError("Artefato B2c sem modelos por horizonte.")
     return models
+
+
+def load_frozen_model(path: Path) -> tuple[dict[str, object], dict[int, Pipeline]]:
+    """Load and validate a frozen B2c JSON artifact without fitting anything."""
+    try:
+        artifact = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"Não foi possível ler o artefato B2c: {path}") from error
+    if not isinstance(artifact, dict) or artifact.get("schema_version") != FROZEN_MODEL_SCHEMA_VERSION:
+        raise ValueError("Versão de esquema B2c congelado incompatível.")
+    if artifact.get("model") != "B2c-causal-gated-B2b-GOES-C13-residual":
+        raise ValueError("Artefato não descreve o corretor B2c esperado.")
+    if tuple(artifact.get("feature_columns", ())) != FEATURE_COLUMNS:
+        raise ValueError("Colunas de atributos do artefato B2c não são compatíveis.")
+    gate = artifact.get("gate")
+    if not isinstance(gate, dict):
+        raise ValueError("Artefato B2c sem definição de gate.")
+    try:
+        minimum_horizon = int(gate["minimum_horizon"])
+        minimum_prediction = float(gate["minimum_prediction_mm_15min"])
+        scale = float(artifact["correction_scale"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("Parâmetros operacionais inválidos no artefato B2c.") from error
+    if minimum_horizon < 1 or minimum_prediction < 0 or not 0 <= scale <= 1:
+        raise ValueError("Gate ou escala inválidos no artefato B2c.")
+    frozen = artifact.get("models_by_horizon")
+    if not isinstance(frozen, dict):
+        raise ValueError("Artefato B2c sem modelos por horizonte.")
+    return artifact, thaw_models(frozen)

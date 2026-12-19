@@ -15,8 +15,10 @@ from nowcasting.goes_residual_calibration import (
     eligible,
     fit_by_horizon,
     freeze_models,
+    load_frozen_model,
     thaw_models,
 )
+from nowcasting.cli.apply_b2c_frozen_model import main as apply_frozen_main
 from nowcasting.cli.calibrate_b2c_goes_residual import main as calibrate_main
 
 
@@ -84,6 +86,32 @@ class GoesResidualCalibrationTests(unittest.TestCase):
             self.assertEqual(saved["ridge_alpha"], 0.1)
             self.assertEqual(set(saved["models_by_horizon"]), {"4", "5"})
             self.assertEqual(len(saved["fitted_only_on"]["sha256"]), 64)
+
+    def test_frozen_cli_applies_artifact_without_targets(self):
+        frame = records()
+        models = fit_by_horizon(frame, alpha=0.1, minimum_horizon=4, minimum_prediction=1.0)
+        artifact = {
+            "schema_version": 1, "model": "B2c-causal-gated-B2b-GOES-C13-residual",
+            "status": "frozen-candidate-v1", "feature_columns": ["predicted_log1p", "c13_last_mean", "c13_last_min", "c13_history_mean", "c13_delta", "c13_trend"],
+            "gate": {"minimum_horizon": 4, "minimum_prediction_mm_15min": 1.0},
+            "correction_scale": 1.0, "models_by_horizon": freeze_models(models),
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            model, source, output, summary = (root / name for name in ("B2c-v1.json", "input.parquet", "output.parquet", "summary.json"))
+            model.write_text(json.dumps(artifact), encoding="utf-8")
+            # Operational input does not need observations or target-derived columns.
+            frame.drop(columns=["observed_mm_15min", "is_observed"]).to_parquet(source, index=False)
+            with patch.object(sys, "argv", ["apply_b2c_frozen_model", "--model", str(model),
+                                             "--input-records", str(source), "--output", str(output),
+                                             "--summary", str(summary)]):
+                apply_frozen_main()
+            applied = pd.read_parquet(output)
+            report = json.loads(summary.read_text(encoding="utf-8"))
+            self.assertEqual(report["calibration_performed"], False)
+            self.assertEqual(report["rows_correctable"], 24)
+            self.assertEqual(set(applied["experiment_id"]), {"B2c-v1-frozen"})
+            self.assertEqual(load_frozen_model(model)[0]["status"], "frozen-candidate-v1")
 
 
 if __name__ == "__main__":
