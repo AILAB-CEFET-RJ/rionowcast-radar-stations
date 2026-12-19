@@ -177,6 +177,32 @@ O produtor B2b e a materialização operacional de radar/GOES ainda são
 responsabilidades anteriores a esse comando. Enquanto não houver um fluxo
 contínuo auditado desses insumos, esta etapa deve permanecer em *shadow mode*.
 
+### Produtor B2b de uma janela
+
+`nowcasting.cli.infer_b2b_shadow` materializa o contrato imediatamente anterior
+ao pipeline acima. Recebe um NPY `uint8` de cinco frames RGB
+`[tempo, altura, largura, 3]` e um NPZ de mesmo contexto temporal com `log1p`,
+`mask` e `station_ids` para as leituras das estações. O instante informado é o
+fim do quinto frame. Não há campos de alvo na entrada ou na saída.
+
+```bash
+PYTHONPATH=src python -u -m nowcasting.cli.infer_b2b_shadow \
+  --frames-rgb <cinco-frames-radar.npy> \
+  --station-history <historico-estacoes.npz> \
+  --input-timestamp <timestamp-utc-do-ultimo-frame> \
+  --ridge-readouts outputs/experiments/B2b-2026-confirmation-v4-fixed-a10-w06/ridge_readouts.joblib \
+  --configuration outputs/experiments/B2b-2026-confirmation-v4-fixed-a10-w06/configuration.json \
+  --mapping configs/mapeamento_pixel_estacao_alertario_historical_v1.csv \
+  --mapping-height-orig 654 --mapping-width-orig 656 \
+  --output outputs/shadow/<timestamp-utc>/B2b.parquet \
+  --summary outputs/shadow/<timestamp-utc>/B2b-summary.json
+```
+
+O `joblib` deve ser tratado como artefato local confiável e acompanhado do
+`configuration.json` correspondente. O CLI recusa configurações que não sejam
+as fixas de B2b (`alpha=10`, peso de fluxo `0,6`) e também recusa divergência
+na ordem das 33 estações.
+
 ## Confirmação em um ano posterior
 
 Quando o ano confirmatório for publicado em uma nova raiz de dataset (por
