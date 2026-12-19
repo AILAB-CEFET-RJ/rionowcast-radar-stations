@@ -203,6 +203,33 @@ O `joblib` deve ser tratado como artefato local confiável e acompanhado do
 as fixas de B2b (`alpha=10`, peso de fluxo `0,6`) e também recusa divergência
 na ordem das 33 estações.
 
+### Materialização causal dos insumos
+
+No host que recebe PNGs do radar e Parquets recentes do AlertaRio, a etapa
+anterior é `nowcasting.cli.materialize_b2b_shadow_inputs`. Ela interpreta o
+horário do nome de cada PNG conforme o contrato de captura, exige ao menos seis
+capturas por janela de 15 minutos e recusa a execução se qualquer uma das cinco
+janelas estiver incompleta. Para cada frame de radar `t`, busca somente o
+`m15` encerrado em `t+15` minutos, conforme o offset histórico de `-15`
+minutos entre fim da acumulação e início da janela de radar.
+
+```bash
+PYTHONPATH=src python -u -m nowcasting.cli.materialize_b2b_shadow_inputs \
+  --capture-root <diretorio-pngs-radar> \
+  --capture-config configs/radar_sumare_historical_audited_v1.json \
+  --alertario-root <diretorio-parquets-alertario> \
+  --mapping configs/mapeamento_pixel_estacao_alertario_historical_v1.csv \
+  --mapping-height-orig 654 --mapping-width-orig 656 \
+  --input-end-utc <fim-utc-do-quinto-frame> \
+  --output-dir outputs/shadow/<timestamp-utc>/inputs
+```
+
+As saídas `frames_rgb.npy` e `station_history.npz` são consumidas diretamente
+por `infer_b2b_shadow`. Em seguida, o `B2b.parquet` alimenta
+`run_b2c_shadow`. A workstation02 conserva os produtos processados, não os
+PNGs brutos; por isso, a aquisição/materialização deve executar no host de
+coleta ou receber um recorte de capturas para auditoria.
+
 ## Confirmação em um ano posterior
 
 Quando o ano confirmatório for publicado em uma nova raiz de dataset (por
