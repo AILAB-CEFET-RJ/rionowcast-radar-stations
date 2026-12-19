@@ -115,8 +115,8 @@ horizonte, hashes SHA-256 das entradas e as métricas de 2022.
 ```bash
 PYTHONPATH=src python -u -m nowcasting.cli.calibrate_b2c_goes_residual \
   --train-records outputs/analysis/goes16/b2c/train_oof_2018_2021.parquet \
-  --validation-records outputs/analysis/goes16/b2c/validation_2022.parquet \
-  --test-records outputs/analysis/goes16/b2c/validation_2022.parquet \
+  --validation-records outputs/analysis/goes16/b2c/validation_2022/b2b_goes_residual_records.parquet \
+  --test-records outputs/analysis/goes16/b2c/validation_2022/b2b_goes_residual_records.parquet \
   --fixed-ridge-alpha 0.1 --fixed-correction-scale 1 \
   --minimum-horizon 4 --minimum-prediction 1 \
   --experiment-id B2c-v1-frozen \
