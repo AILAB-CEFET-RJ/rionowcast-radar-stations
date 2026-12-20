@@ -19,6 +19,7 @@ from nowcasting.goes_residual_calibration import (
     thaw_models,
 )
 from nowcasting.cli.apply_b2c_frozen_model import main as apply_frozen_main
+from nowcasting.goes_residual_nonlinear import apply_correction as apply_b2d, fit_by_horizon as fit_b2d
 from nowcasting.cli.calibrate_b2c_goes_residual import main as calibrate_main
 
 
@@ -112,6 +113,15 @@ class GoesResidualCalibrationTests(unittest.TestCase):
             self.assertEqual(report["rows_correctable"], 24)
             self.assertEqual(set(applied["experiment_id"]), {"B2c-v1-frozen"})
             self.assertEqual(load_frozen_model(model)[0]["status"], "frozen-candidate-v1")
+
+    def test_b2d_keeps_out_of_gate_rows_identical(self):
+        frame = records()
+        models = fit_b2d(frame, max_leaf_nodes=3, l2_regularization=0.1,
+                          minimum_horizon=4, minimum_prediction=1.0)
+        corrected = apply_b2d(frame, models, scale=1.0, minimum_horizon=4,
+                              minimum_prediction=1.0, experiment_id="B2d")
+        low = frame["horizon"] == 3
+        np.testing.assert_allclose(corrected.loc[low, "predicted_mm_15min"], frame.loc[low, "predicted_mm_15min"])
 
 
 if __name__ == "__main__":
