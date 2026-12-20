@@ -162,3 +162,26 @@ Até surgir sinal adicional robusto, mantêm-se as decisões: B2c é o resultado
 satelital principal; B2d não será ampliado; e a fusão precoce de GOES na
 STConvS2S não será reiniciada. Este arquivo deve ser atualizado após cada
 decisão de avanço ou encerramento, registrando a evidência e seus artefatos.
+
+## Registro de decisões e avanços
+
+### 2026-12-20 --- P1 / GLM --- preparação da auditoria causal
+
+- **Pergunta:** o histórico local de relâmpagos acrescenta informação para
+  previsão de chuva intensa além de B2c?
+- **Decisão de fonte:** usar o produto público NOAA `GLM-L2-LCFA`, inicialmente
+  do GOES-16. Ele contém eventos, grupos e flashes; a primeira hipótese usará
+  flashes, que representam descargas agregadas no produto de nível 2.
+- **Evidência técnica:** uma amostra pública confirmou arquivos LCFA de 20 s,
+  timestamps de aquisição no nome do arquivo e as variáveis `flash_lat`,
+  `flash_lon`, tempos de primeiro/último evento e `flash_energy`.
+- **Artefatos:** contrato
+  `configs/goes16_glm_lcfa_audited_v1.json`, parser causal em
+  `src/nowcasting/glm.py` e auditor
+  `nowcasting.cli.audit_glm_lcfa`.
+- **Decisão metodológica:** antes de baixar ou agregar flashes, medir para
+  cada timestamp do radar se há cobertura contínua, estritamente passada, nas
+  janelas de 5, 15 e 30 minutos. Cobertura e causalidade são pré-requisitos
+  para construir atributos ou avaliar habilidade preditiva.
+- **Próximo passo:** executar o smoke test de um dia na workstation02 e revisar
+  `summary.json` e `coverage.csv`; nenhum modelo será treinado nesta etapa.
