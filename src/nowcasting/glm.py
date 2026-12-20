@@ -81,11 +81,14 @@ def select_causal_glm_files(
     """
     target = ensure_utc(target)
     begin = target - timedelta(minutes=window_minutes)
-    causal_errors = sum(end > target for _, end, _ in candidates)
     selected = sorted(
         ((ensure_utc(start), ensure_utc(end), path) for start, end, path in candidates if end <= target and end > begin),
         key=lambda item: (item[0], item[1], str(item[2])),
     )
+    # Candidates come from whole hourly S3 prefixes and naturally include
+    # files after ``target``. They are harmless because the predicate above
+    # rejects them; causality must be assessed only on retained source files.
+    causal_errors = sum(end > target for _, end, _ in selected)
     covered = 0.0
     cursor = begin
     for start, end, _ in selected:

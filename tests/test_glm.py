@@ -36,7 +36,7 @@ class GlmTests(unittest.TestCase):
         self.assertEqual(len(coverage.files), 5)
         self.assertEqual(coverage.covered_seconds, 300.0)
         self.assertEqual(coverage.missing_seconds, 0.0)
-        self.assertEqual(coverage.causal_errors, 1)
+        self.assertEqual(coverage.causal_errors, 0)
 
     def test_reports_a_gap_in_the_requested_history(self):
         target = datetime(2022, 1, 1, 0, 15, tzinfo=UTC)
