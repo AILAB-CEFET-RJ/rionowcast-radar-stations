@@ -246,3 +246,32 @@ decisão de avanço ou encerramento, registrando a evidência e seus artefatos.
   controles menos convectivos pareados por calendário/hora. Só após confirmar
   sinal complementar ao erro de B2b/B2c será justificada a geração histórica
   em escala anual ou o treinamento de um corretor.
+
+### 2026-12-20 --- P1 / GLM --- controle seco espacialmente pareado
+
+- **Ação:** extração com o mesmo contrato para 2022-04-08, 00:00--03:00 UTC:
+  mesma sexta-feira, mês e horário do evento úmido. O período tinha 429 linhas
+  (13 timestamps e 33 estações), máximo de 1,0 mm/15 min e nenhuma observação
+  moderada ou forte.
+- **Cobertura:** a auditoria independente teve 95/95 timestamps completos em
+  cada janela de 5, 15 e 30 minutos, sem lacunas ou violação causal. O piloto
+  usou 630 arquivos LCFA únicos.
+- **Evidência diagnóstica:** cada janela de 30 min continha 21.383--26.456
+  flashes no arquivo GLM completo, mas nenhum ficou a até 20 km de qualquer
+  estação; todos os atributos locais de 5/15/30 min foram zero. No evento
+  úmido, por contraste, 82,3\% das linhas tinham ao menos um flash local em
+  15 min e 53,8\% tinham mais de cinco.
+- **Interpretação:** a fonte GLM contém forte atividade elétrica remota mesmo
+  em um controle seco para o Rio de Janeiro. Portanto, a agregação local não é
+  um detalhe de implementação: ela é essencial para evitar que relâmpagos fora
+  da área-alvo virem falsos preditores de chuva local.
+- **Decisão arquitetural:** não expandir o downloader sequencial deste
+  repositório para escala anual. O piloto local cumpriu a função de validar o
+  contrato científico; a aquisição concorrente, cache e leitura genérica de
+  LCFA devem migrar para o AtmoSeer. Este repositório reterá apenas seleção
+  causal relativa ao radar, agregação local e avaliação B2b/B2c.
+- **Próximo passo:** especificar no AtmoSeer uma interface versionada de
+  listagem, download concorrente e leitura de flashes com manifesto; em
+  seguida, formar um conjunto diagnóstico de episódios convectivos, chuva sem
+  atividade elétrica local e atividade elétrica local sem chuva forte, antes
+  de testar ganho residual sobre B2c.
