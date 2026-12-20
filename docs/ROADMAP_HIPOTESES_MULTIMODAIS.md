@@ -185,3 +185,21 @@ decisão de avanço ou encerramento, registrando a evidência e seus artefatos.
   para construir atributos ou avaliar habilidade preditiva.
 - **Próximo passo:** executar o smoke test de um dia na workstation02 e revisar
   `summary.json` e `coverage.csv`; nenhum modelo será treinado nesta etapa.
+
+### 2026-12-20 --- P1 / GLM --- smoke test causal aprovado
+
+- **Ação:** auditoria de todos os 96 timestamps de radar de 2022-01-01 na
+  workstation02, contra o dataset V3, para janelas históricas de 5, 15 e 30
+  minutos.
+- **Evidência:** cada uma das três janelas teve 96/96 timestamps completos
+  (100%) e zero violações de causalidade.
+- **Artefato:**
+  `outputs/analysis/glm/p1_coverage_smoke_2022-01-01_v2/summary.json` na
+  workstation02; contrato `goes16_glm_lcfa_audited_v1`.
+- **Decisão:** avançar para uma auditoria em evento chuvoso. O teste de
+  cobertura foi deliberadamente técnico e o dia escolhido não teve chuva
+  forte; 2022-04-01 será o próximo candidato, pois contém 238 observações
+  fortes ($\geq 6{,}25$ mm/15 min), 105 extremas ($\geq 12{,}5$ mm/15 min) e
+  máximo observado de 43,0 mm/15 min.
+- **Próximo passo:** repetir a auditoria nesse dia e, se aprovada, definir a
+  extração causal de atributos de flashes para um piloto de eventos.
