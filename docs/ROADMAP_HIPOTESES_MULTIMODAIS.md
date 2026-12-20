@@ -220,3 +220,29 @@ decisão de avanço ou encerramento, registrando a evidência e seus artefatos.
   contagem, energia e recência nas janelas de 5, 15 e 30 minutos.
 - **Próximo passo:** implementar o extrator causal para o núcleo inicial
   00:00--03:00 UTC do evento, antes de expandir a coleta a todos os anos.
+
+### 2026-12-20 --- P1 / GLM --- piloto de flashes em evento intenso
+
+- **Ação:** extração causal para 00:00--03:00 UTC de 2022-04-01, em raio local
+  de 20 km de cada estação. O piloto produziu, para 12 timestamps e 33
+  estações, contagem de flashes, contagem de boa qualidade, energia e recência
+  nas janelas históricas de 5, 15 e 30 minutos.
+- **Proveniência:** 396 linhas, todos os alvos observados disponíveis e 630
+  arquivos LCFA únicos. Os arquivos foram baixados temporariamente e o
+  manifesto de cada fonte foi preservado.
+- **Evidência diagnóstica:** a contagem local em 5 minutos teve correlação de
+  Spearman 0,580 com a precipitação observada no intervalo futuro de 15 min;
+  em 15 min, a correlação foi 0,562. Casos de chuva forte
+  ($\geq 6{,}25$ mm/15 min) tiveram média de 18,84 flashes locais em 15 min,
+  contra 7,84 nos demais casos; para extremos, a média foi 21,22.
+- **Artefatos:**
+  `outputs/analysis/glm/p1_flash_pilot_2022-04-01_0000-0300/` na
+  workstation02, produzido por `nowcasting-build-glm-flash-pilot`.
+- **Interpretação:** há sinal compatível com a hipótese de convecção, mas a
+  seleção de um evento intenso, a dependência espaço-temporal entre linhas e a
+  ausência de comparação com B2b/B2c impedem qualquer alegação de habilidade
+  preditiva adicional.
+- **Decisão:** avançar para pilotos contrastivos, com eventos úmidos e
+  controles menos convectivos pareados por calendário/hora. Só após confirmar
+  sinal complementar ao erro de B2b/B2c será justificada a geração histórica
+  em escala anual ou o treinamento de um corretor.
