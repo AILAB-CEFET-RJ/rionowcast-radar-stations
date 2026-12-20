@@ -1,0 +1,164 @@
+# Roadmap de hipóteses físicas para nowcasting multimodal
+
+## Propósito
+
+Este roadmap organiza as próximas investigações sobre fontes adicionais de
+informação para nowcasting. A regra central é não acrescentar canais ao modelo
+indiscriminadamente: cada fonte deve corresponder a uma hipótese física,
+variáveis causalmente disponíveis e um critério explícito de avanço ou parada.
+
+## Ponto de partida
+
+- **B2b** é a referência de persistência das estações com advecção estimada
+  pelo radar.
+- **B2c** é o resultado positivo atual: correção residual linear, causal e
+  condicionada, com C13 do GOES. O ganho concentra-se em T+60 e T+75, quando
+  B2b já prevê chuva.
+- **B2d** não extraiu ganho adicional das mesmas variáveis de C13 com um
+  corretor não linear de baixa capacidade na seleção de 2022; a linha foi
+  interrompida antes dos anos de teste.
+- Fusão direta de vários canais GOES na STConvS2S já não produziu ganho
+  robusto e não deve ser repetida sem uma hipótese física nova.
+
+Assim, B2c é o controle multimodal a ser superado: não basta melhorar B2b;
+uma nova proposta deve demonstrar sinal que B2c não capture.
+
+## Regras do programa experimental
+
+1. Entradas devem estar disponíveis no instante da previsão; não são aceitos
+   dados futuros nem produtos que incorporem observações posteriores.
+2. Calibradores usam OOF em 2018--2021 e seleção exclusivamente em 2022.
+   Os anos 2023--2024 são teste exploratório e 2025--2026 são confirmação
+   temporal independente.
+3. Toda comparação usa B2b e B2c, as mesmas linhas válidas, máscaras,
+   horizontes e bootstrap pareado.
+4. O primeiro teste de cada ideia deve ser pequeno e interpretável. Fusão
+   profunda precoce só volta a ser considerada após evidência robusta de sinal
+   complementar.
+5. Reportar MAE/RMSE globais, por horizonte, intensidade e evento. Para
+   alertas, usar CSI, POD, FAR e Brier score, com limiares congelados antes do
+   teste.
+
+## P1 --- Relâmpagos GLM
+
+**Hipótese.** Densidade e crescimento recente de relâmpagos indicam convecção
+profunda, podendo antecipar intensificação e chuva forte quando C13 não
+distingue células em maturação das que se dissipam.
+
+**Primeiro teste.** Atributos causais locais: contagem/densidade de flashes
+nos últimos 5, 15 e 30 min, tendência, tempo desde o último flash e versões
+advectadas. Testá-los como corretor de B2b/B2c, inicialmente em T+60/T+75 e
+na probabilidade de exceder limiares de chuva.
+
+**Avançar se.** Em 2022 houver ganho consistente sobre B2c para evento de
+chuva forte, sem degradação material de FAR ou do erro global. Só então avaliar
+2023--2026.
+
+**Riscos.** Cobertura, paralaxe/geolocalização, latência, baixa atividade
+elétrica em chuva estratiforme e viés para convecção eletricamente ativa.
+
+## P2 --- Atributos físicos derivados de múltiplos canais GOES
+
+**Hipótese.** C13 mede sobretudo temperatura de brilho do topo de nuvem;
+diferenças entre bandas podem carregar informação sobre altitude, espessura,
+vapor d'água e microfísica. Atributos físicos podem ser mais úteis que
+concatenar imagens brutas.
+
+**Primeiro teste.** Auditar C08, C09, C13, C14 e C15 e derivar, em vizinhança
+causal, diferenças como C13--C15 e C13--C14, relações com vapor d'água e
+resfriamento/curvatura em 5--10 min. Aplicar corretor de baixa capacidade com
+o gate de B2c.
+
+**Avançar se.** O melhor conjunto superar B2c de maneira pareada em 2022,
+sobretudo em T+60/T+75; ganho em um mês, seed ou limiar isolado não basta.
+
+**Riscos.** Cobertura desigual, efeitos de superfície, colinearidade com C13
+e proliferação de atributos sem mecanismo verificável.
+
+## P3 --- Movimento diferencial radar--satélite
+
+**Hipótese.** Radar observa hidrometeoros; infravermelho observa topo de
+nuvem. Com inclinação vertical, cisalhamento ou crescimento, os campos podem
+ter vetores de movimento distintos, explicando erro de advecção de B2b.
+
+**Primeiro teste.** Estimar movimento de radar e C13, sua diferença,
+convergência e coerência temporal. Antes de treinar, verificar associação
+estável desses atributos com o resíduo de B2b por horizonte e tipo de evento.
+
+**Avançar se.** A associação aparecer em OOF e 2022, com cobertura suficiente
+e sem depender de poucos eventos extremos.
+
+**Riscos.** Paralaxe, escalas espaciais distintas, fluxo óptico ruidoso e
+custo computacional.
+
+## P4 --- Ambiente termodinâmico e vento em altitude
+
+**Hipótese.** Vento, cisalhamento, umidade, instabilidade e água precipitável
+condicionam deslocamento, crescimento e eficiência de precipitação; podem
+identificar quando uma extrapolação observacional falhará.
+
+**Primeiro teste.** Diagnóstico retrospectivo com vento, CAPE, umidade relativa
+e água precipitável. Qualquer proposta operacional deve substituir ERA5 por
+previsão disponível no instante inicial. Testar atributos agregados em corretor
+condicional pequeno.
+
+**Avançar se.** O sinal sobreviver à troca da reanálise por fonte causal e
+superar B2c na seleção e nos testes temporais.
+
+**Riscos.** Vazamento temporal por reanálise, resolução insuficiente, latência
+e diferença entre diagnóstico retrospectivo e operação.
+
+## P5 --- Incerteza e previsão probabilística
+
+**Hipótese.** Satélite ou relâmpagos podem informar risco/variância mesmo sem
+reduzir muito o erro médio. O ganho pode estar em probabilidade de exceder
+limiares e em calibração de alertas.
+
+**Primeiro teste.** Modelar probabilidade de excedência ou quantis do resíduo
+de B2b/B2c condicionados a atributos satelitais. Avaliar Brier score,
+confiabilidade, PR-AUC, CSI, POD e FAR com decisão congelada em 2022.
+
+**Avançar se.** Melhorar calibração e habilidade de detecção em 2022 e manter
+o resultado no teste, sem retunar limiares após consultar o teste.
+
+**Riscos.** Raridade de eventos intensos, desbalanceamento, redução aparente
+de FAR por supressão de alertas e mudança de prevalência entre anos.
+
+## P6 --- Observações meteorológicas de superfície
+
+**Hipótese.** Temperatura, pressão, umidade, vento e rajada podem caracterizar
+convergência local e ambiente favorável à manutenção/deslocamento de células.
+
+**Primeiro teste.** Inventariar cobertura, continuidade e latência. Testar
+tendências causais apenas onde haja cobertura adequada, separando estações de
+entrada e de alvo.
+
+**Avançar se.** O ganho se reproduzir fora das estações de entrada, sem indício
+de vazamento espacial.
+
+**Riscos.** Falhas e heterogeneidade de sensores, representatividade local e
+contaminação entre entrada e alvo.
+
+## Linha estratégica --- produtos físicos nativos do radar
+
+Caso estejam disponíveis, refletividade calibrada, velocidade Doppler e
+variáveis polarimétricas merecem prioridade alta. Elas observam diretamente
+hidrometeoros e dinâmica de precipitação; a entrada RGB histórica atual não
+preserva toda essa informação. A primeira ação é inventariar disponibilidade,
+calibração, geometria e continuidade, sem tentar inferir tais grandezas a
+partir das cores.
+
+## Ordem e decisões vigentes
+
+1. GLM: melhor prioridade para convecção e alertas de chuva intensa.
+2. Atributos GOES derivados: reutilizam a infraestrutura e testam uma hipótese
+   física mais específica que fusão de imagens brutas.
+3. Movimento radar--satélite: diagnóstico antes de qualquer corretor.
+4. Ambiente meteorológico: primeiro retrospectivo, depois causalmente viável.
+5. Incerteza/probabilidade e superfície: linhas complementares para alertas
+   locais.
+
+Até surgir sinal adicional robusto, mantêm-se as decisões: B2c é o resultado
+satelital principal; B2d não será ampliado; e a fusão precoce de GOES na
+STConvS2S não será reiniciada. Este arquivo deve ser atualizado após cada
+decisão de avanço ou encerramento, registrando a evidência e seus artefatos.
