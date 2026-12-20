@@ -203,3 +203,20 @@ decisão de avanço ou encerramento, registrando a evidência e seus artefatos.
   máximo observado de 43,0 mm/15 min.
 - **Próximo passo:** repetir a auditoria nesse dia e, se aprovada, definir a
   extração causal de atributos de flashes para um piloto de eventos.
+
+### 2026-12-20 --- P1 / GLM --- cobertura confirmada em chuva intensa
+
+- **Ação:** auditoria de 2022-04-01, incluindo o principal núcleo de chuva
+  forte entre 00:45 e 02:45 UTC.
+- **Evidência:** os 95 timestamps de radar disponíveis no dia tiveram cobertura
+  completa em 5, 15 e 30 minutos (95/95 em cada janela), sem violações de
+  causalidade e sem lacunas. A idade da fonte mais recente foi 0 s em todos os
+  casos, pois o término dos arquivos LCFA coincide com os timestamps de radar.
+- **Artefato:**
+  `outputs/analysis/glm/p1_coverage_event_2022-04-01/{summary.json,coverage.csv}`
+  na workstation02.
+- **Decisão:** a disponibilidade e a convenção temporal do GLM não bloqueiam
+  P1. Avançar para um piloto que transforme flashes em atributos locais de
+  contagem, energia e recência nas janelas de 5, 15 e 30 minutos.
+- **Próximo passo:** implementar o extrator causal para o núcleo inicial
+  00:00--03:00 UTC do evento, antes de expandir a coleta a todos os anos.
