@@ -8,6 +8,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from nowcasting.goes16 import ensure_utc
 
 
@@ -65,6 +67,97 @@ class GlmCoverage:
     missing_seconds: float
     causal_errors: int
     newest_end: datetime | None
+
+
+@dataclass(frozen=True)
+class GlmFlashes:
+    """Flash-level LCFA observations, with event times represented in UTC seconds."""
+
+    time_seconds: np.ndarray
+    latitude: np.ndarray
+    longitude: np.ndarray
+    energy_joules: np.ndarray
+    quality_flag: np.ndarray
+
+
+def read_glm_lcfa_flashes(path: Path) -> GlmFlashes:
+    """Read finite flash observations from a GLM-L2-LCFA NetCDF file.
+
+    The LCFA time offset is decoded using the ``seconds since`` origin carried
+    by the source variable. Quality flags are retained: ``0`` means good
+    quality, while other valid flags denote documented degradation rather than
+    an absent flash.
+    """
+    try:
+        import netCDF4
+    except ImportError as error:  # pragma: no cover - dependency checked by CLI
+        raise RuntimeError("Leitura GLM requer netCDF4.") from error
+    with netCDF4.Dataset(path) as source:
+        required = (
+            "flash_lat", "flash_lon", "flash_energy", "flash_quality_flag",
+            "flash_time_offset_of_last_event",
+        )
+        missing = [name for name in required if name not in source.variables]
+        if missing:
+            raise ValueError(f"{path}: variáveis GLM ausentes: {', '.join(missing)}")
+        time_variable = source.variables["flash_time_offset_of_last_event"]
+        units = str(getattr(time_variable, "units", ""))
+        if not units.startswith("seconds since "):
+            raise ValueError(f"{path}: unidade temporal GLM inesperada: {units!r}")
+        origin = ensure_utc(units.removeprefix("seconds since "))
+        offsets = np.ma.asarray(time_variable[:]).filled(np.nan).astype(np.float64)
+        latitude = np.ma.asarray(source.variables["flash_lat"][:]).filled(np.nan).astype(np.float64)
+        longitude = np.ma.asarray(source.variables["flash_lon"][:]).filled(np.nan).astype(np.float64)
+        energy = np.ma.asarray(source.variables["flash_energy"][:]).filled(np.nan).astype(np.float64)
+        quality = np.ma.asarray(source.variables["flash_quality_flag"][:]).filled(-1).astype(np.int16)
+    valid = np.isfinite(offsets) & np.isfinite(latitude) & np.isfinite(longitude) & np.isfinite(energy) & (quality >= 0)
+    return GlmFlashes(
+        time_seconds=origin.timestamp() + offsets[valid], latitude=latitude[valid], longitude=longitude[valid],
+        energy_joules=energy[valid], quality_flag=quality[valid],
+    )
+
+
+def haversine_km(latitude: np.ndarray, longitude: np.ndarray, reference_latitude: float, reference_longitude: float) -> np.ndarray:
+    """Distance from arrays of WGS84 points to one WGS84 reference point."""
+    latitude_radians, longitude_radians = np.deg2rad(latitude), np.deg2rad(longitude)
+    reference_latitude_radians, reference_longitude_radians = np.deg2rad(reference_latitude), np.deg2rad(reference_longitude)
+    a = np.sin((latitude_radians - reference_latitude_radians) / 2.0) ** 2
+    a += np.cos(latitude_radians) * np.cos(reference_latitude_radians) * np.sin((longitude_radians - reference_longitude_radians) / 2.0) ** 2
+    return 6371.0088 * 2.0 * np.arcsin(np.sqrt(a))
+
+
+def local_flash_features(
+    flashes: GlmFlashes,
+    station_locations: dict[int, tuple[float, float]],
+    target: datetime,
+    windows_minutes: list[int],
+    radius_km: float,
+) -> list[dict[str, float | int | str]]:
+    """Aggregate causal, station-local flash features for one forecast instant."""
+    if radius_km <= 0:
+        raise ValueError("radius_km deve ser positivo.")
+    target = ensure_utc(target)
+    target_seconds = target.timestamp()
+    rows: list[dict[str, float | int | str]] = []
+    for station_id, (latitude, longitude) in sorted(station_locations.items()):
+        local = haversine_km(flashes.latitude, flashes.longitude, latitude, longitude) <= radius_km
+        row: dict[str, float | int | str] = {
+            "station_id": station_id,
+            "timestamp_utc": target.isoformat(),
+            "station_latitude": latitude,
+            "station_longitude": longitude,
+        }
+        for window in windows_minutes:
+            temporal = (flashes.time_seconds > target_seconds - window * 60.0) & (flashes.time_seconds <= target_seconds)
+            selected = local & temporal
+            suffix = f"{window}m"
+            count = int(selected.sum())
+            row[f"flash_count_{suffix}"] = count
+            row[f"flash_good_count_{suffix}"] = int((selected & (flashes.quality_flag == 0)).sum())
+            row[f"flash_energy_joules_{suffix}"] = float(flashes.energy_joules[selected].sum())
+            row[f"flash_age_seconds_{suffix}"] = float(target_seconds - flashes.time_seconds[selected].max()) if count else np.nan
+        rows.append(row)
+    return rows
 
 
 def select_causal_glm_files(
